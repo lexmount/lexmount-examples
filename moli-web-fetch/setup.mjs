@@ -43,6 +43,7 @@ const editor = join(
   'Code/User/settings.json',
 );
 const launcher = join(DIR, 'codex'),
+  editorWrapper = join(DIR, 'claude-vscode'),
   wrapper = join(DIR, project ? 'claude' : 'claude-wrapper'),
   mcp = join(DIR, 'claude-mcp.json');
 const state = join(DIR, 'codex-previous.json'),
@@ -102,7 +103,7 @@ function editorText() {
     '\n// >>> moli-web-fetch >>>\n' +
     q(setting) +
     ': ' +
-    q(wrapper) +
+    q(editorWrapper) +
     comma +
     '\n// <<< moli-web-fetch <<<\n' +
     rest
@@ -129,20 +130,30 @@ function claudeOn(moli, settings) {
       },
     }),
   );
-  save(
-    wrapper,
-    `#!/bin/sh
+  const resolveCli = `binary=$(${quote(node)} ${quote(join(DIR, 'setup.mjs'))} resolve-claude)`;
+  function launcherFile(file, select) {
+    save(
+      file,
+      `#!/bin/sh
 set -eu
-case "\${1:-}" in
-  /*/claude) binary=$1; shift ;;
-  *) binary=$(${quote(node)} ${quote(join(DIR, 'setup.mjs'))} resolve-claude) ;;
-esac
+${select}
 export CLAUDE_CODE_WEBFETCH_MCP_TOOL='{"server":"moli","tool":"web_fetch"}'
 exec "$binary" ${quote('--mcp-config=' + mcp)} "$@"
 `,
-  );
-  chmodSync(wrapper, 0o700);
+    );
+    chmodSync(file, 0o700);
+  }
+  // Terminal arguments are always user input. Only the extension supplies an executable.
+  launcherFile(wrapper, resolveCli);
   if (project) return;
+  if (settings)
+    launcherFile(
+      editorWrapper,
+      `case "\${1:-}" in
+  /*/claude) binary=$1; shift ;;
+  *) ${resolveCli} ;;
+esac`,
+    );
   if (settings) save(editor, settings);
   const block = `${begin}
 function claude {
@@ -272,7 +283,7 @@ function show(history) {
   else {
     console.log('Codex config:', read(config).includes(begin) ? config : 'absent');
     console.log('Claude shell:', rcs.filter((f) => read(f).includes(begin)).join(', ') || 'absent');
-    console.log('VS Code:', read(editor).includes(q(wrapper)) ? editor : 'absent');
+    console.log('VS Code:', read(editor).includes(q(editorWrapper)) ? editor : 'absent');
   }
   for (const [name, file] of [
     ['Codex', CX],
@@ -332,9 +343,9 @@ function verify(client) {
   console.log(client, 'Moli Web Fetch OK', receipt.at, receipt.ms + ' ms', id);
 }
 function uninstall() {
-  const editorActive = !project && read(editor).includes(q(wrapper));
+  const editorActive = !project && [editorWrapper, wrapper].some((f) => read(editor).includes(q(f)));
   const clean = editorActive ? cleanEditor(read(editor)) : '';
-  if (clean.includes(q(wrapper)))
+  if ([editorWrapper, wrapper].some((f) => clean.includes(q(f))))
     throw Error('Remove the modified ' + setting + ' in ' + editor + ' before retrying.');
   codexOff();
   for (const f of rcs)
@@ -351,6 +362,7 @@ function uninstall() {
     state,
     manifest,
     wrapper,
+    editorWrapper,
     mcp,
     ...[CX, CC].flatMap((f) => [f, f + '.jsonl', f + '.jsonl.old', ...logFiles(f)]),
     ...['last-call.json', 'server.mjs', 'setup.mjs'].map((f) => join(DIR, f)),
@@ -448,7 +460,7 @@ async function install(client) {
   const files = [manifest, join(DIR, 'server.mjs'), join(DIR, 'setup.mjs')];
   if (cx) files.push(...(project ? [launcher] : [state, config]));
   if (cc) files.push(wrapper, mcp, ...(project ? [] : shellFiles()));
-  if (settings) files.push(editor);
+  if (settings) files.push(editorWrapper, editor);
   applySettings(files, () => {
     if (HERE !== realpathSync(DIR))
       for (const f of ['server.mjs', 'setup.mjs']) save(join(DIR, f), read(join(HERE, f)));

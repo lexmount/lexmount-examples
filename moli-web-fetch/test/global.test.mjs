@@ -335,3 +335,29 @@ test('failure writing the last shell file rolls back both clients and allows ret
   assert.equal(run('install').status, 0);
   assert.equal(run('uninstall').status, 0);
 });
+test('a path prompt stays data in shell and project launchers, only VS Code selects its binary', (t) => {
+  const { home, run, settings } = fixture(t);
+  const folder = join(home, 'prompt');
+  mkdirSync(folder);
+  const prompt = join(folder, 'claude');
+  writeFileSync(prompt, '#!/bin/sh\necho editor-binary\n', { mode: 0o755 });
+  writeFileSync(join(home, 'claude'), '#!/bin/sh\nprintf "real-cli:%s" "$2"\n');
+  const env = { HOME: home, PATH: home + ':' + process.env.PATH, SHELL: '/bin/bash' };
+  assert.equal(run('install').status, 0);
+  const project = spawnSync(
+    process.execPath,
+    [join(home, '.moli-web/setup.mjs'), 'install', '--scope', 'project'],
+    { cwd: folder, env },
+  );
+  assert.equal(project.status, 0, project.stderr.toString());
+  for (const [cmd, ...args] of [
+    ['/bin/bash', '-c', 'source "$HOME/.zshrc"; claude "$1"', 'test', prompt],
+    [join(folder, '.moli-web/claude'), prompt],
+  ]) {
+    const res = spawnSync(cmd, args, { env, timeout: 5000 });
+    assert.equal(res.stdout.toString(), 'real-cli:' + prompt);
+  }
+  const editor = JSON.parse(readFileSync(settings, 'utf8').replace(/^\/\/.*$/gm, ''));
+  const res = spawnSync(editor['claudeCode.claudeProcessWrapper'], [prompt, '-p', 'read'], { env, timeout: 5000 });
+  assert.equal(res.stdout.toString().trim(), 'editor-binary');
+});
