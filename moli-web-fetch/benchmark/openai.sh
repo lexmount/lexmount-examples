@@ -2,6 +2,16 @@
 # Start a private, loopback-only Messages adapter for one benchmark run.
 set -eu
 : "${OPENAI_API_KEY:?Set an official OpenAI project key for the Claude Code arm}"
+case "$OPENAI_API_KEY" in
+    sk-proj-*) ;;
+    *) echo "Use an official OpenAI project key for this adapter" >&2; exit 2 ;;
+esac
+for base in "${OPENAI_BASE_URL:-}" "${OPENAI_API_BASE:-}"; do
+    case "$base" in
+        ""|https://api.openai.com|https://api.openai.com/v1|https://api.openai.com/v1/) ;;
+        *) echo "Use an official OpenAI project and remove conflicting endpoint variables" >&2; exit 2 ;;
+    esac
+done
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 port=${BENCH_PORT:-42781}
 export LITELLM_LOCAL_MODEL_COST_MAP=True LITELLM_TELEMETRY=False LITELLM_LOG=ERROR
