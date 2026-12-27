@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync,writeFileSync,readFileSync,mkdirSync,rmSync} from 'node:fs';
+import {existsSync,mkdtempSync,writeFileSync,readFileSync,mkdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -38,6 +38,6 @@ test('a downloaded installer works without the repo, leaves independent receipts
   const status = run(process.execPath,[manage,'status']);
   for (const name of ['Claude Code','Codex']) assert.match(status,new RegExp(name+'.*Moli Web Fetch  OK'));
   run(process.execPath,[manage,'uninstall']);
-  assert.doesNotMatch(readFileSync(join(home,'.zshrc'),'utf8'),/moli-web/);
-  assert.doesNotMatch(readFileSync(join(env.CODEX_HOME,'config.toml'),'utf8'),/mcp_servers.moli/);
+  assert.ok(!existsSync(join(home,'.zshrc')));
+  assert.ok(!existsSync(join(env.CODEX_HOME,'config.toml')));
 });

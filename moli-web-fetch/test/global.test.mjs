@@ -1,0 +1,363 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  chmodSync,
+  symlinkSync,
+  mkdtempSync,
+  mkdirSync,
+  existsSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+function fixture(t) {
+  const home = mkdtempSync(join(tmpdir(), 'new user '));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const env = { HOME: home, SHELL: '/bin/zsh', PATH: home + ':' + process.env.PATH };
+  for (const name of ['codex', 'claude', 'moli'])
+    writeFileSync(join(home, name), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
+  const vs = join(home, process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Code/User');
+  mkdirSync(vs, { recursive: true });
+  const failWrite = (file) => {
+    const preload = join(home, 'fail-write.cjs');
+    writeFileSync(
+      preload,
+      `const fs=require('node:fs'), rename=fs.renameSync;
+    fs.renameSync=(src,dest)=>{if(dest===${JSON.stringify(file)})throw Error('simulated write failure');return rename(src,dest)};
+    require('node:module').syncBuiltinESMExports();`,
+    );
+    const r = spawnSync(
+      process.execPath,
+      ['--require', preload, fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install'],
+      { env, cwd: home, encoding: 'utf8' },
+    );
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /simulated write failure/);
+  };
+  const run = (...args) =>
+    spawnSync(process.execPath, [fileURLToPath(new URL('../setup.mjs', import.meta.url)), ...args], {
+      env,
+      cwd: home,
+      encoding: 'utf8',
+    });
+  return { home, run, failWrite, settings: join(vs, 'settings.json'), config: join(home, '.codex/config.toml') };
+}
+test('Claude only covers VS Code and terminal, retains comments and later edits', (t) => {
+  const { home, run, settings, config } = fixture(t);
+  const old = '// editor defaults\n{\n  "editor.fontSize": 14,\n}\n';
+  writeFileSync(settings, old);
+  for (let i = 0; i < 2; i++) assert.equal(run('install', '--client', 'claude').status, 0);
+  assert.ok(!existsSync(config));
+  const active = readFileSync(settings, 'utf8');
+  assert.equal(active.match(/claudeCode.claudeProcessWrapper/g)?.length, 1);
+  writeFileSync(settings, active.replace('14', '16'));
+  assert.equal(run('uninstall').status, 0);
+  assert.equal(readFileSync(settings, 'utf8'), old.replace('14', '16'));
+  assert.ok(!existsSync(join(home, '.zshrc')));
+});
+test('refuse a competing launcher before editing either client', (t) => {
+  const { home, run, settings, config } = fixture(t);
+  writeFileSync(settings, '{"claudeCode.claudeProcessWrapper":"/other"}');
+  assert.notEqual(run('install').status, 0);
+  assert.ok(!existsSync(config) && !existsSync(join(home, '.zshrc')));
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  assert.match(readFileSync(config, 'utf8'), /required = true/);
+  assert.notEqual(run('verify', 'codex').status, 0);
+});
+test('project launchers leave existing user settings untouched on install and removal', (t) => {
+  const { home, run, settings, config } = fixture(t);
+  const project = join(home, 'workspace');
+  mkdirSync(project);
+  writeFileSync(settings, '{"claudeCode.claudeProcessWrapper":"/other"}');
+  const install = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install', '--scope', 'project'],
+    { cwd: project, env: { HOME: home, PATH: home + ':' + process.env.PATH } },
+  );
+  assert.equal(install.status, 0, install.stderr.toString());
+  const dir = join(project, '.moli-web');
+  for (const name of ['codex', 'claude']) assert.ok(existsSync(join(dir, name)));
+  assert.ok(!existsSync(config) && !existsSync(join(home, '.zshrc')));
+  assert.equal(
+    spawnSync(process.execPath, [join(dir, 'setup.mjs'), 'uninstall'], { env: { HOME: home } }).status,
+    0,
+  );
+  assert.ok(!existsSync(dir));
+  assert.equal(readFileSync(settings, 'utf8'), '{"claudeCode.claudeProcessWrapper":"/other"}');
+});
+test('an old successful call cannot verify a new session that skipped the tool', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  writeFileSync(
+    join(home, '.moli-web/codex-last.json.jsonl'),
+    JSON.stringify({
+      ok: true,
+      action: 'open',
+      provider: 'Moli Web Fetch',
+      check: 'old',
+      at: new Date().toISOString(),
+      ms: 12,
+    }) + '\n',
+  );
+  assert.match(run('logs').stdout, /Moli Web Fetch  OK  open  12 ms/);
+  assert.notEqual(run('verify', 'codex').status, 0);
+});
+test('installed manager can create a project and reinstall when launchers lead PATH', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const cwd = join(home, 'project'),
+    dir = join(cwd, '.moli-web');
+  mkdirSync(cwd);
+  const env = { HOME: home, PATH: dir + ':' + home + ':' + process.env.PATH };
+  const create = spawnSync(
+    process.execPath,
+    [join(home, '.moli-web/setup.mjs'), 'install', '--scope', 'project'],
+    { env, cwd },
+  );
+  assert.equal(create.status, 0, create.stderr.toString());
+  const again = spawnSync(process.execPath, [join(dir, 'setup.mjs'), 'install'], { env, cwd });
+  assert.equal(again.status, 0, again.stderr.toString());
+  for (const name of ['claude', 'codex']) {
+    const client = spawnSync(join(dir, name), ['-p', 'test'], { cwd, env, timeout: 1500 });
+    assert.equal(client.status, 0);
+    assert.equal(client.stdout.length, 500);
+  }
+});
+test('a named Moli override is resolved from PATH and survives a cwd change', (t) => {
+  const { home, config } = fixture(t);
+  writeFileSync(join(home, 'custom-browser'), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
+  const result = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install', '--client', 'codex'],
+    { env: { HOME: home, PATH: home + ':' + process.env.PATH, MOLI_BINARY: 'custom-browser' } },
+  );
+  assert.equal(result.status, 0, result.stderr.toString());
+  assert.ok(readFileSync(config, 'utf8').includes(join(home, 'custom-browser')));
+});
+test('concurrent servers keep distinct receipts and continue after a malformed URL', async (t) => {
+  const { home, run } = fixture(t);
+  const { spawn } = await import('node:child_process');
+  const file = join(home, '.moli-web/codex-last.json');
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  const requests = Array.from({ length: 6 }, (_, i) => 'abcde123-0000-0000-0000-00000000000' + i);
+  const results = await Promise.allSettled(
+    requests.map(
+      (check) =>
+        new Promise((done, fail) => {
+          const p = spawn(process.execPath, [join(home, '.moli-web/server.mjs'), '--tools', 'web'], {
+            timeout: 10000,
+            killSignal: 'SIGKILL',
+            env: { HOME: home, MOLI_WEB_STATUS: file, MOLI_BINARY: join(home, 'moli') },
+          });
+          let error;
+          p.on('error', (e) => (error = e));
+          p.stdin.on('error', (e) => (error = e));
+          let out = '';
+          p.stdout.on('data', (c) => (out += c));
+          p.on('close', (code) =>
+            !error && code === 0 && out.includes('"isError":true') && out.includes('"isError":false')
+              ? done()
+              : fail(error || Error('Missing response')),
+          );
+          p.stdin.end(
+            [{ toString: null }, 'https://example.com/?moli_check=' + check]
+              .map(
+                (url, id) =>
+                  JSON.stringify({
+                    id,
+                    method: 'tools/call',
+                    params: { name: 'web', arguments: { action: 'open', url } },
+                  }) + '\n',
+              )
+              .join(''),
+          );
+        }),
+    ),
+  );
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
+  const logs = run('logs').stdout;
+  for (const check of requests) assert.ok(logs.includes(check));
+  assert.equal(logs.match(/FAILED/g)?.length, 6);
+});
+test('a check finished just before midnight is still visible after the next UTC day starts', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  const file = join(home, '.moli-web/codex-last.json');
+  const now = Date.now();
+  const day = (offset) => new Date(now - offset * 86400000).toISOString().slice(0, 10);
+  for (const offset of [0, 1])
+    writeFileSync(
+      file + '.' + day(offset) + '.jsonl',
+      JSON.stringify({ at: day(offset), provider: 'Moli Web Fetch', ok: true, ms: 2, action: 'open' }) + '\n',
+    );
+  const output = run('logs').stdout;
+  assert.ok(output.includes(day(1)) && output.includes(day(0)));
+  assert.equal(run('uninstall').status, 0);
+  assert.ok(!existsSync(file + '.' + day(1) + '.jsonl'));
+});
+test('Codex restores comments, CRLF and missing final newline through reinstall', (t) => {
+  const { config, home, run } = fixture(t);
+  mkdirSync(join(home, '.codex'));
+  const old = '# web_search = "live"\r\nweb_search = "live"\r\nmodel = "m"';
+  writeFileSync(config, old);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(run('install', '--client', 'codex').status, 0);
+    const current = readFileSync(config, 'utf8');
+    assert.ok(current.startsWith('# web_search = "live"\r\n'));
+    assert.equal(current.match(/^web_search/gm).length, 1);
+  }
+  assert.equal(run('uninstall').status, 0);
+  assert.equal(readFileSync(config, 'utf8'), old);
+});
+test('broken configuration markers stop both reinstall and removal before files change', (t) => {
+  const { config, home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  const before = readFileSync(config, 'utf8');
+  const server = join(home, '.moli-web/server.mjs');
+  const original = readFileSync(server, 'utf8') + '\n// local check';
+  writeFileSync(server, original);
+  for (const damaged of [
+    before.replace(/# <<< moli-web-fetch <<<\n$/, ''),
+    before.replace(/^# >>>.*\n/, ''),
+    before.replace('required = true', 'required = false'),
+  ]) {
+    writeFileSync(config, damaged);
+    for (const action of ['uninstall', 'install']) {
+      assert.notEqual(run(action).status, 0);
+      assert.equal(readFileSync(config, 'utf8'), damaged);
+      assert.equal(readFileSync(server, 'utf8'), original);
+    }
+  }
+});
+test('failed config writes preserve prior state for both install and upgrade', (t) => {
+  const { home, run, config, failWrite } = fixture(t);
+  const state = join(home, '.moli-web/codex-previous.json');
+  for (const attempt of [0, 1]) {
+    const old = attempt ? readFileSync(state, 'utf8') : null;
+    failWrite(config);
+    assert.equal(existsSync(state) ? readFileSync(state, 'utf8') : null, old);
+    assert.equal(run('install', '--client', 'codex').status, 0);
+  }
+  assert.equal(run('uninstall').status, 0);
+  assert.ok(!existsSync(config));
+});
+test('editor conflicts leave Codex working until uninstall can be retried', (t) => {
+  const { settings, config, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const vs = readFileSync(settings, 'utf8'),
+    cx = readFileSync(config, 'utf8');
+  writeFileSync(settings, vs.replace('// >>>', '  // >>>'));
+  assert.notEqual(run('uninstall').status, 0);
+  assert.equal(readFileSync(config, 'utf8'), cx);
+  writeFileSync(settings, vs);
+  assert.equal(run('uninstall').status, 0);
+});
+test('a version manager can move Claude after installation', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'claude').status, 0);
+  const dir = join(home, 'v2');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'claude'), '#!/bin/sh\necho new-cli\n', { mode: 0o755 });
+  rmSync(join(home, 'claude'));
+  const call = spawnSync(join(home, '.moli-web/claude-wrapper'), ['-p', 'hi'], {
+    env: { HOME: home, PATH: dir + ':' + process.env.PATH },
+  });
+  assert.equal(call.stdout.toString().trim(), 'new-cli');
+});
+test('project installation can retry after an interrupted download', (t) => {
+  const { home } = fixture(t),
+    cwd = join(home, 'work');
+  mkdirSync(cwd);
+  rmSync(join(home, 'moli'));
+  writeFileSync(join(home, 'curl'), '#!/bin/sh\nexit 22\n', { mode: 0o755 });
+  const go = () =>
+    spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install', '--scope', 'project'],
+      { cwd, env: { HOME: home, PATH: home + ':/usr/bin:/bin' } },
+    );
+  assert.notEqual(go().status, 0);
+  assert.ok(!existsSync(join(cwd, '.moli-web')));
+  writeFileSync(join(home, 'moli'), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
+  assert.equal(go().status, 0);
+});
+test('manager reinstalls with a symlinked home', (t) => {
+  const { home } = fixture(t),
+    alias = join(home, 'alias');
+  symlinkSync(home, alias);
+  const env = { HOME: alias, PATH: home + ':' + process.env.PATH };
+  for (const file of [
+    fileURLToPath(new URL('../setup.mjs', import.meta.url)),
+    join(alias, '.moli-web/setup.mjs'),
+  ]) {
+    const r = spawnSync(process.execPath, [file, 'install', '--client', 'codex'], { env });
+    assert.equal(r.status, 0, r.stderr.toString());
+  }
+});
+test('verify accepts a matching fresh call from the configured client', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  writeFileSync(
+    join(home, 'codex'),
+    `#!/bin/sh
+for prompt do :; done
+url=$(printf '%s' "$prompt" | grep -o 'https://example.com/?moli_check=[a-f0-9-]*')
+export MOLI_BINARY="$HOME/moli" MOLI_WEB_STATUS="$HOME/.moli-web/codex-last.json"
+printf '{"id":1,"method":"tools/call","params":{"name":"web","arguments":{"action":"open","url":"%s"}}}\\n' "$url" | "${process.execPath}" "$HOME/.moli-web/server.mjs" --tools web
+`,
+  );
+  const check = run('verify', 'codex');
+  assert.equal(check.status, 0, check.stderr);
+  assert.match(check.stdout, /Moli Web Fetch OK/);
+});
+test('a read-only shell configuration must not silently activate other global clients', (t) => {
+  const { run, home, config, settings } = fixture(t);
+  const rc = join(home, '.zshrc');
+  writeFileSync(rc, 'export MY_SETTING=1\n', { mode: 0o400 });
+  const result = run('install');
+  assert.notEqual(result.status, 0);
+  assert.ok(!existsSync(config) && !existsSync(settings));
+  assert.equal(readFileSync(rc, 'utf8'), 'export MY_SETTING=1\n');
+});
+
+test('failure writing the last shell file rolls back both clients and allows retry', (t) => {
+  const { home, config, settings, run, failWrite } = fixture(t);
+  const rc = join(home, '.zshrc');
+  writeFileSync(rc, 'export MY_SETTING=1\n');
+  failWrite(rc);
+  for (const f of [settings, config, join(home, '.moli-web/claude-wrapper')]) assert.ok(!existsSync(f));
+  assert.equal(readFileSync(rc, 'utf8'), 'export MY_SETTING=1\n');
+  assert.equal(run('install').status, 0);
+  assert.equal(run('uninstall').status, 0);
+});
+test('a path prompt stays data in shell and project launchers, only VS Code selects its binary', (t) => {
+  const { home, run, settings } = fixture(t);
+  const folder = join(home, 'prompt');
+  mkdirSync(folder);
+  const prompt = join(folder, 'claude');
+  writeFileSync(prompt, '#!/bin/sh\necho editor-binary\n', { mode: 0o755 });
+  writeFileSync(join(home, 'claude'), '#!/bin/sh\nprintf "real-cli:%s" "$2"\n');
+  const env = { HOME: home, PATH: home + ':' + process.env.PATH, SHELL: '/bin/bash' };
+  assert.equal(run('install').status, 0);
+  const project = spawnSync(
+    process.execPath,
+    [join(home, '.moli-web/setup.mjs'), 'install', '--scope', 'project'],
+    { cwd: folder, env },
+  );
+  assert.equal(project.status, 0, project.stderr.toString());
+  for (const [cmd, ...args] of [
+    ['/bin/bash', '-c', 'source "$HOME/.zshrc"; claude "$1"', 'test', prompt],
+    [join(folder, '.moli-web/claude'), prompt],
+  ]) {
+    const res = spawnSync(cmd, args, { env, timeout: 5000 });
+    assert.equal(res.stdout.toString(), 'real-cli:' + prompt);
+  }
+  const editor = JSON.parse(readFileSync(settings, 'utf8').replace(/^\/\/.*$/gm, ''));
+  const res = spawnSync(editor['claudeCode.claudeProcessWrapper'], [prompt, '-p', 'read'], { env, timeout: 5000 });
+  assert.equal(res.stdout.toString().trim(), 'editor-binary');
+});

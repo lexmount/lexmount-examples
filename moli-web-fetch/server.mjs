@@ -5,9 +5,9 @@
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, renameSync, existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MOLI = process.env.MOLI_BINARY || 'moli';
@@ -202,8 +202,28 @@ async function main() {
       } catch (e) { isError = true; text = `${provider} failed: ${e.message}`; }
       const status = { provider, ok: !isError, ms: Date.now() - started };
       if (process.env.MOLI_WEB_STATUS) {
-        try { writeFileSync(process.env.MOLI_WEB_STATUS, JSON.stringify({ ...status, at: new Date().toISOString() }) + '\n', { mode: 0o600 }); }
-        catch { /* status is optional */ }
+        const file = process.env.MOLI_WEB_STATUS, at = new Date().toISOString();
+        const log = file + '.' + at.slice(0,10) + '.jsonl';
+        const action = !codex ? 'WebFetch' : ['open','find','search'].includes(a.action) ? a.action : 'invalid';
+        const check = /^https:\/\/example\.com\/\?moli_check=([a-f0-9-]{36})$/.exec(typeof a.url === 'string' ? a.url : '')?.[1];
+        const line = JSON.stringify({ ...status, at, action, chars:text.length, check }) + '\n';
+        try {
+          // UTC day files let concurrent servers append without renaming a live journal.
+          const firstWrite = !existsSync(log);
+          appendFileSync(log, line, { mode:0o600 });
+          const tmp = file + '.' + process.pid;
+          writeFileSync(tmp, line, { mode:0o600 });
+          renameSync(tmp, file);
+          if (firstWrite) {
+            const cutoff = new Date(Date.parse(at)-86400000).toISOString().slice(0,10);
+            for (const name of readdirSync(dirname(file))) {
+              if (!name.startsWith(basename(file)+'.')) continue;
+              const suffix = name.slice(basename(file).length+1);
+              if (/^\d{4}-\d\d-\d\d\.jsonl$/.test(suffix) && suffix < cutoff)
+                rmSync(join(dirname(file),name),{force:true});
+            }
+          }
+        } catch { console.error('Moli could not save the tool receipt.'); }
       }
       if (process.env.MOLI_WEB_LOG) appendFileSync(process.env.MOLI_WEB_LOG, JSON.stringify({ tool: m.params.name, input: a, ok: !isError, ms: Date.now() - started, chars: text.length, ...(isError ? { error: text } : {}) }) + '\n');
       ok({ content: [{ type: 'text', text }], isError, _meta: status });
