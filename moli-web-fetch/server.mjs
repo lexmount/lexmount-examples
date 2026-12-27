@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { statSync, renameSync, existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -202,8 +202,17 @@ async function main() {
       } catch (e) { isError = true; text = `${provider} failed: ${e.message}`; }
       const status = { provider, ok: !isError, ms: Date.now() - started };
       if (process.env.MOLI_WEB_STATUS) {
-        try { writeFileSync(process.env.MOLI_WEB_STATUS, JSON.stringify({ ...status, at: new Date().toISOString() }) + '\n', { mode: 0o600 }); }
-        catch { /* status is optional */ }
+        const file = process.env.MOLI_WEB_STATUS, log = file + '.jsonl';
+        const action = !codex ? 'WebFetch' : ['open','find','search'].includes(a.action) ? a.action : 'invalid';
+        const check = /^https:\/\/example\.com\/\?moli_check=([a-f0-9-]{36})$/.exec(a.url)?.[1];
+        const line = JSON.stringify({ ...status, at: new Date().toISOString(), action, chars:text.length, check }) + '\n';
+        try {
+          if (existsSync(log) && statSync(log).size > 1024 * 1024) renameSync(log, log + '.old');
+          appendFileSync(log, line, { mode:0o600 });
+          const tmp = file + '.' + process.pid;
+          writeFileSync(tmp, line, { mode:0o600 });
+          renameSync(tmp, file);
+        } catch { console.error('Moli could not save the tool receipt.'); }
       }
       if (process.env.MOLI_WEB_LOG) appendFileSync(process.env.MOLI_WEB_LOG, JSON.stringify({ tool: m.params.name, input: a, ok: !isError, ms: Date.now() - started, chars: text.length, ...(isError ? { error: text } : {}) }) + '\n');
       ok({ content: [{ type: 'text', text }], isError, _meta: status });

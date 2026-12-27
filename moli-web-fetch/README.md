@@ -1,20 +1,38 @@
 # Read web pages with Moli in Claude Code and Codex
 
-Use [Moli](https://github.com/lexmount/moli) when a site needs JavaScript before it shows the content you want.
+**Install** — Paste this into Claude Code or Codex.
 
-## Switch readers
+> Use the attached moli-web-fetch.sh or the moli-web-fetch installer from https://github.com/lexmount/lexmount-examples to install Moli Web Fetch for my user across all projects in every installed Claude Code and Codex CLI, install missing dependencies including Node.js 18+ and Moli, run setup.mjs verify for each client from a fresh session, and show the new receipts and any launch paths left unchanged.
+
+**Restore**
+
+> Run node ~/.moli-web/setup.mjs uninstall to restore my previous settings, keep unrelated edits, check that the Moli hooks are gone, and tell me which clients to restart.
 
 [Watch the 54-second demo](demo.mp4) · [Open the full comparison](https://yours.lexmount.cn/artifact-site/s/Z6SAFdm1cU9t) (internal)
 
-On macOS or Linux, install Node.js 18+ and sign in to the clients you use. From this directory, run `./install.sh`. Alternatively, download the standalone script from the use case and run `sh ~/Downloads/moli-web-fetch.sh`. It configures both clients if present and downloads Moli if needed. Set `MOLI_BINARY` to use a local executable.
+## Choose where it runs
 
-Open a new terminal. Ask “Read https://quotes.toscrape.com/js/ and give the first quote’s author.” Expect **Albert Einstein**. Check the timestamp and `Moli Web Fetch  OK` for your client.
+On macOS or Linux, sign in to the clients you use. The standalone script needs Node.js 18+ and curl. It reuses Moli on your PATH or downloads the [official release](https://github.com/lexmount/moli/releases) into the installation directory. Set `MOLI_BINARY` for an existing executable.
+
+| Scope | From this directory | With the standalone file |
+| --- | --- | --- |
+| Current user, all detected clients | `./install.sh` | `sh ~/Downloads/moli-web-fetch.sh` |
+| Only Codex or only Claude Code | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
+| One project | Run the installer by absolute path from the project with `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
+
+For one project, start `./.moli-web/codex` or `./.moli-web/claude` explicitly. Use `./.moli-web/setup.mjs` in place of `~/.moli-web/setup.mjs` below and in the restore prompt. User settings stay untouched.
+
+## Check a real call
+
+Start a new terminal and reload VS Code. Run the check for each installed client from the project you use. Each check spends one short agent request and opens example.com with a unique ID. It fails if the matching successful receipt is missing.
 
 ```sh
-node ~/.moli-web/setup.mjs status
+node ~/.moli-web/setup.mjs verify codex
+node ~/.moli-web/setup.mjs verify claude
+node ~/.moli-web/setup.mjs logs
 ```
 
-To restore the built-in tools, run `node ~/.moli-web/setup.mjs uninstall` and open a new terminal.
+For an editor session, ask “Use WebFetch to read https://quotes.toscrape.com/js/ and give the first quote’s author.” Look for a fresh `Moli Web Fetch  OK` entry for the right client. The answer alone proves little. `status` shows configuration and the last call separately. `logs` shows up to 20 recent calls per client with UTC time, provider, action, outcome, tool latency and output length. The receipts omit URLs, keywords, page text and secrets. A failed read also leaves a receipt.
 
 ## Read one URL or search the web
 
@@ -50,9 +68,9 @@ To distribute a standalone installer without repository access, run `node bundle
 
 ## How it works
 
-**Claude Code** starts with `CLAUDE_CODE_WEBFETCH_MCP_TOOL` and `--mcp-config` through a shell function in Bash or Zsh. WebFetch requests Markdown from the local MCP server. Claude keeps its reader, pagination and WebSearch. Editor and desktop sessions launched outside that shell keep their own settings. The launch variable is undocumented and version-sensitive.
+**Claude Code** starts with `CLAUDE_CODE_WEBFETCH_MCP_TOOL` and `--mcp-config` through a shell function in Bash or Zsh. WebFetch requests Markdown from the local MCP server. Claude keeps its reader, pagination and WebSearch. The installer also sets the Claude process wrapper in VS Code’s default user settings if its user directory exists. Direct binary launches, other editors and custom profiles can bypass these hooks. The launch variable is undocumented and version-sensitive.
 
-**Codex** lets you [configure web access](https://developers.openai.com/codex/config-reference/) as a whole. The installer disables the built-in web tool and registers the local MCP tool `moli.web`. Your current agent chooses an action each time. A research task can take several calls. The integration never launches another agent or model to search.
+**Codex** lets you [configure web access](https://developers.openai.com/codex/config-reference/) as a whole. The installer disables the built-in web tool and registers the local MCP tool `moli.web` as required. A failed MCP startup stops the CLI. Clients must read the same `CODEX_HOME`. A project setting, command-line override or managed policy can change the effective configuration. Your current agent chooses an action each time. A research task can take several calls. The integration never launches another agent or model to search.
 
 | Action | Inputs | What happens |
 | --- | --- | --- |
