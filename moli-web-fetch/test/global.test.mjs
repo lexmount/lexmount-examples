@@ -82,3 +82,89 @@ test('an old successful call cannot verify a new session that skipped the tool',
   assert.match(run('logs').stdout, /Moli Web Fetch  OK  open  12 ms/);
   assert.notEqual(run('verify', 'codex').status, 0);
 });
+test('installed manager can create a project and reinstall when launchers lead PATH', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const cwd = join(home, 'project'),
+    dir = join(cwd, '.moli-web');
+  mkdirSync(cwd);
+  const env = { HOME: home, PATH: dir + ':' + home + ':' + process.env.PATH };
+  const create = spawnSync(
+    process.execPath,
+    [join(home, '.moli-web/setup.mjs'), 'install', '--scope', 'project'],
+    { env, cwd },
+  );
+  assert.equal(create.status, 0, create.stderr.toString());
+  const again = spawnSync(process.execPath, [join(dir, 'setup.mjs'), 'install'], { env, cwd });
+  assert.equal(again.status, 0, again.stderr.toString());
+  for (const name of ['claude', 'codex']) {
+    const client = spawnSync(join(dir, name), ['-p', 'test'], { cwd, env, timeout: 1500 });
+    assert.equal(client.status, 0);
+    assert.equal(client.stdout.length, 500);
+  }
+});
+test('a named Moli override is resolved from PATH and survives a cwd change', (t) => {
+  const { home, config } = fixture(t);
+  writeFileSync(join(home, 'custom-browser'), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
+  const result = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install', '--client', 'codex'],
+    { env: { HOME: home, PATH: home + ':' + process.env.PATH, MOLI_BINARY: 'custom-browser' } },
+  );
+  assert.equal(result.status, 0, result.stderr.toString());
+  assert.ok(readFileSync(config, 'utf8').includes(join(home, 'custom-browser')));
+});
+test('concurrent servers keep distinct receipts and continue after a malformed URL', async (t) => {
+  const { home, run } = fixture(t);
+  const { spawn } = await import('node:child_process');
+  const file = join(home, '.moli-web/codex-last.json');
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  const requests = Array.from({ length: 6 }, (_, i) => 'abcde123-0000-0000-0000-00000000000' + i);
+  await Promise.all(
+    requests.map(
+      (check) =>
+        new Promise((done, fail) => {
+          const p = spawn(process.execPath, [join(home, '.moli-web/server.mjs'), '--tools', 'web'], {
+            env: { HOME: home, MOLI_WEB_STATUS: file, MOLI_BINARY: join(home, 'moli') },
+          });
+          let out = '';
+          p.stdout.on('data', (c) => (out += c));
+          p.on('close', (code) =>
+            code === 0 && out.includes('"isError":true') && out.includes('"isError":false')
+              ? done()
+              : fail(Error('Missing response')),
+          );
+          p.stdin.end(
+            [{ toString: null }, 'https://example.com/?moli_check=' + check]
+              .map(
+                (url, id) =>
+                  JSON.stringify({
+                    id,
+                    method: 'tools/call',
+                    params: { name: 'web', arguments: { action: 'open', url } },
+                  }) + '\n',
+              )
+              .join(''),
+          );
+        }),
+    ),
+  );
+  const logs = run('logs').stdout;
+  for (const check of requests) assert.ok(logs.includes(check));
+  assert.equal(logs.match(/FAILED/g)?.length, 6);
+});
+test('a check finished just before midnight is still visible after the next UTC day starts', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  const file = join(home, '.moli-web/codex-last.json');
+  const day = (offset) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+  for (const offset of [0, 1])
+    writeFileSync(
+      file + '.' + day(offset) + '.jsonl',
+      JSON.stringify({ at: day(offset), provider: 'Moli Web Fetch', ok: true, ms: 2, action: 'open' }) + '\n',
+    );
+  const output = run('logs').stdout;
+  assert.ok(output.includes(day(1)) && output.includes(day(0)));
+  assert.equal(run('uninstall').status, 0);
+  assert.ok(!existsSync(file + '.' + day(1) + '.jsonl'));
+});

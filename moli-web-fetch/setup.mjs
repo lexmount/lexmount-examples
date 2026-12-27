@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 import {
   realpathSync,
+  accessSync,
+  constants,
+  statSync,
+  readdirSync,
   lstatSync,
   rmdirSync,
   copyFileSync,
@@ -22,16 +26,13 @@ const HOME = homedir(),
   HERE = dirname(fileURLToPath(import.meta.url));
 const [action = 'install', ...args] = process.argv.slice(2);
 const scoped = args.indexOf('--scope');
-const project =
-  (HERE.endsWith('/.moli-web') && HERE !== join(realpathSync(HOME), '.moli-web')) ||
-  (action === 'install' && scoped >= 0 && args[scoped + 1] === 'project');
-if (action === 'install' && scoped >= 0 && args[scoped + 1] === 'project') args.splice(scoped, 2);
-const DIR = project
-  ? HERE.endsWith('/.moli-web')
-    ? HERE
-    : join(process.cwd(), '.moli-web')
-  : join(HOME, '.moli-web');
-if (project && (DIR === join(realpathSync(HOME), '.moli-web') || (HERE !== DIR && existsSync(DIR))))
+const explicitProject = action === 'install' && scoped >= 0 && args[scoped + 1] === 'project';
+if (explicitProject) args.splice(scoped, 2);
+const globalDir = join(realpathSync(HOME), '.moli-web');
+const existingProject = HERE.endsWith('/.moli-web') && HERE !== globalDir;
+const project = explicitProject || existingProject;
+const DIR = explicitProject ? join(process.cwd(), '.moli-web') : existingProject ? HERE : join(HOME, '.moli-web');
+if (project && (DIR === globalDir || (HERE !== DIR && existsSync(DIR))))
   throw Error('Choose a project without an existing .moli-web directory.');
 const config = join(process.env.CODEX_HOME || join(HOME, '.codex'), 'config.toml');
 const editor = join(
@@ -50,7 +51,20 @@ const CX = join(DIR, 'codex-last.json'),
 const begin = '# >>> moli-web-fetch >>>',
   end = '# <<< moli-web-fetch <<<';
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
-const has = (c) => spawnSync('/bin/sh', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout.trim();
+function has(name) {
+  for (const folder of (process.env.PATH || '').split(':')) {
+    const candidate = resolve(folder, name);
+    try {
+      accessSync(candidate, constants.X_OK);
+      const real = realpathSync(candidate);
+      if (dirname(real).endsWith('/.moli-web') || !statSync(real).isFile()) continue;
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+  return '';
+}
 const node = has('node') || process.execPath,
   q = JSON.stringify;
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
@@ -194,8 +208,17 @@ ${end}\n`,
 }
 const manifest = join(DIR, 'install.json');
 const previous = JSON.parse(read(manifest) || '{}');
+function logFiles(f) {
+  if (!existsSync(DIR)) return [];
+  return readdirSync(DIR)
+    .map((name) => join(DIR, name))
+    .filter((path) => path.startsWith(f + '.') && /^\d{4}-\d\d-\d\d\.jsonl$/.test(path.slice(f.length + 1)))
+    .sort();
+}
 const receipts = (f) =>
-  read(f + '.jsonl')
+  [f + '.jsonl.old', f + '.jsonl', ...logFiles(f).slice(-2)]
+    .map(read)
+    .join('\n')
     .trim()
     .split('\n')
     .filter(Boolean)
@@ -290,7 +313,7 @@ function uninstall() {
     manifest,
     wrapper,
     mcp,
-    ...[CX, CC].flatMap((f) => [f, f + '.jsonl', f + '.jsonl.old']),
+    ...[CX, CC].flatMap((f) => [f, f + '.jsonl', f + '.jsonl.old', ...logFiles(f)]),
     ...['last-call.json', 'server.mjs', 'setup.mjs'].map((f) => join(DIR, f)),
   ];
   if (project) {
@@ -334,7 +357,8 @@ async function install(client) {
     previous.downloaded = true;
     save(manifest, q(previous));
   }
-  process.env.MOLI_BINARY = resolve(moli);
+  process.env.MOLI_BINARY = moli.includes('/') ? resolve(moli) : has(moli);
+  if (!process.env.MOLI_BINARY) throw Error('MOLI_BINARY was not found on PATH.');
   const { readPage } = await import('./server.mjs');
   await readPage('https://example.com/');
   mkdirSync(DIR, { recursive: true });
