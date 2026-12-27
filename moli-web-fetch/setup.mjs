@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const HOME = homedir(), DIR = join(HOME, '.moli-web'), HERE = dirname(fileURLToPath(import.meta.url));
 const CODEX = join(process.env.CODEX_HOME || join(HOME, '.codex'), 'config.toml'), STATE = join(DIR, 'codex-previous.json');
-const STATUS = join(DIR, 'last-call.json');
+const STATUS = join(DIR, 'last-call.json'); // Previous shared status, for upgrades.
+const CX = join(DIR, 'codex-last.json'), CC = join(DIR, 'claude-last.json');
 const BEGIN = '# >>> moli-web-fetch >>>', END = '# <<< moli-web-fetch <<<';
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
 const strip = (s) => s.replace(new RegExp(`\\n?${BEGIN}[\\s\\S]*?${END}\\n?`, 'g'), '\n').replace(/^\n+/, '');
@@ -19,7 +20,7 @@ function save(file, text) { mkdirSync(dirname(file), { recursive: true }); const
 const rcFiles = () => ['.zshrc', '.bashrc'].map((f) => join(HOME, f)).filter((f) => existsSync(f) || f.endsWith((process.env.SHELL || 'zsh').split('/').pop() + 'rc'));
 
 function claudeOn(moli) {
-  writeFileSync(join(DIR, 'claude-mcp.json'), JSON.stringify({ mcpServers: { moli: { command: NODE, args: [join(DIR, 'server.mjs'), '--tools', 'fetch'], env: { MOLI_BINARY: moli, MOLI_WEB_STATUS: STATUS } } } }, null, 2));
+  writeFileSync(join(DIR, 'claude-mcp.json'), JSON.stringify({ mcpServers: { moli: { command: NODE, args: [join(DIR, 'server.mjs'), '--tools', 'fetch'], env: { MOLI_BINARY: moli, MOLI_WEB_STATUS: CC } } } }, null, 2));
   // Claude Code accepts a replacement page reader only from its launch environment, together with --mcp-config.
   const block = `${BEGIN}
 function claude {
@@ -54,35 +55,43 @@ function codexOn(moli) {
 [mcp_servers.moli]
 command = ${q(NODE)}
 args = [${q(join(DIR, 'server.mjs'))}, "--tools", "fetch,search"]
-env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(STATUS)} }
+env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)} }
 omit_tools_from = ["deferred"]
 ${END}\n`);
 }
 
 const action = process.argv[2] || 'install';
 if (action === 'status') {
-  const last = read(STATUS);
-  if (!last) console.log('No tool calls recorded yet.');
-  else {
+  const clients = [['Codex', CX], ['Claude Code', CC]];
+  if (!clients.some(([, file]) => existsSync(file))) clients.push(['Legacy', STATUS]);
+  let found = false;
+  for (const [name, file] of clients) {
+    const last = read(file);
+    if (!last) continue;
     const r = JSON.parse(last);
-    console.log(`${r.at}  ${r.provider}  ${r.ok ? 'OK' : 'FAILED'}  ${r.ms} ms` + (r.tokens ? `  ${r.tokens} tokens` : ''));
+    console.log(`${name}  ${r.at}  ${r.provider}  ${r.ok ? 'OK' : 'FAILED'}  ${r.ms} ms` + (r.tokens ? `  ${r.tokens} tokens` : ''));
+    found = true;
   }
+  if (!found) console.log('No tool calls recorded yet.');
 } else if (action === 'uninstall') {
   claudeOff(); codexOff();
-  for (const file of [STATE, STATUS, join(DIR, 'claude-mcp.json'), join(DIR, 'server.mjs')]) {
+  for (const file of [STATE, STATUS, CX, CC, join(DIR, 'setup.mjs'), join(DIR, 'claude-mcp.json'), join(DIR, 'server.mjs')]) {
     rmSync(file, { force: true });
   }
   console.log('Removed. Open a new terminal to use the built-in tools again.');
 } else if (action === 'install') {
   const local = join(HOME, '.local/bin/moli'), moli = process.env.MOLI_BINARY || has('moli') || (existsSync(local) ? local : '');
   if (!moli) { console.error('Moli was not found.'); process.exit(1); }
-  mkdirSync(DIR, { recursive: true }); copyFileSync(join(HERE, 'server.mjs'), join(DIR, 'server.mjs'));
+  if (!has('codex') && !has('claude')) throw new Error('Neither Claude Code nor Codex was found.');
+  if (has('codex') && /^\s*\[mcp_servers\.moli\]/m.test(strip(read(CODEX))))
+    throw new Error(`${CODEX} already defines mcp_servers.moli; rename it first.`);
   process.env.MOLI_BINARY = moli;
-  const { readPage } = await import(join(DIR, 'server.mjs'));
+  const { readPage } = await import('./server.mjs');
   try { await readPage('https://example.com/'); } catch (e) { console.error(`Moli could not read a test page: ${e.message}`); process.exit(1); }
+  mkdirSync(DIR, { recursive: true });
+  if (HERE !== DIR) for (const file of ['server.mjs','setup.mjs']) copyFileSync(join(HERE,file),join(DIR,file));
   const done = [];
   if (has('codex')) { codexOn(moli); done.push('Codex'); }
   if (has('claude')) { claudeOn(moli); done.push('Claude Code'); }
-  if (!done.length) { console.error('Neither Claude Code nor Codex was found.'); process.exit(1); }
-  console.log(`Moli Web Fetch enabled for ${done.join(' and ')}. Open a new terminal. Run ./install.sh status after a request.`);
+  console.log(`Moli Web Fetch enabled for ${done.join(' and ')}. Open a new terminal. Run node ~/.moli-web/setup.mjs status after a request.`);
 } else throw new Error('Usage: ./install.sh [install|status|uninstall]');

@@ -51,6 +51,14 @@ class Benchmark(unittest.TestCase):
         with self.assertRaises(ValueError):
             run.measure("codex", "moli", events[:-1], [])
 
+    def test_shell_permission_is_symmetric_and_opt_in(self):
+        for client_arm in ("native", "moli"):
+            for mode in (None, "closed", "prompt", "shell", "both"):
+                cmd, _ = run.command("codex", client_arm, "/bin/moli", Path("log"), mode)
+                self.assertEqual("shell_tool" in cmd, mode not in ("both", "shell"))
+                self.assertEqual("workspace-write" in cmd, bool(mode))
+                self.assertEqual('web_search="live"' in cmd, client_arm == "native")
+
     def test_question_does_not_include_the_reference(self):
         q = dict(query="Who won?", schema={"type": "object"}, answer={"name": "Zed"})
         self.assertNotIn("Zed", run.prompt("https://example.org", q))

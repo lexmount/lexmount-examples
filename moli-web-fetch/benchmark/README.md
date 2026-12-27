@@ -40,3 +40,16 @@ Each client writes a version manifest, private raw events and a paired JSON file
 - Live pages, regional content, provider defaults, cache hits and model answers can change. Offline replay reproduces the recorded answers and scores. A fresh run tests current behavior.
 
 Run the receipt and isolation tests with `python3 -m unittest discover -s .`.
+
+## Separate prompt and permission effects
+
+Set `--client codex --codex-control MODE` to run paired diagnostics in a separate subdirectory for each mode. Use the same limits and concurrency for each. These diagnostics disable apps, plugins and memory in both arms. They use a disposable workspace. Run networked commands only on a machine suitable for untrusted web content.
+
+| Mode | Instruction | Shell |
+| --- | --- | --- |
+| closed | Target page only | Off |
+| prompt | Webstone natural JSON | Off |
+| shell | Target page only | On, with network |
+| both | Webstone natural JSON | On, with network |
+
+With the shell enabled, the client may use curl or write code and skip the configured reader. Check the actual tool events before attributing a difference to page retrieval. The CLI prints per-question means, medians and nearest-rank P95 values for time and tokens.

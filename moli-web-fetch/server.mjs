@@ -4,7 +4,7 @@
 //   --tools fetch,search   Codex: replaces the built-in web tool, so it also pages and searches.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -175,4 +175,4 @@ async function main() {
     else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } });
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

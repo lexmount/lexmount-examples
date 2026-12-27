@@ -71,7 +71,17 @@ def prompt(url, q):
             "Use only that page. Reply with only the JSON object.")
 
 
-def command(client, arm, binary, log):
+def codex_task(url, q, natural):
+    if not natural:
+        return prompt(url, q)
+    schema = json.dumps(q["schema"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return ("Extract according to the query and schema using your available tools. "
+            "Do not access benchmark answers, prior runs, or other cases. Do not delegate. "
+            "Your final reply must be only the JSON object matching the schema."
+            f"\nURL: {url}\nQuery: {q['query']}\nSchema: {schema}")
+
+
+def command(client, arm, binary, log, control=None):
     env = dict(os.environ)
     for name in ("CLAUDE_CODE_WEBFETCH_MCP_TOOL", "CLAUDE_CODE_WEB_FETCH_AGENT", "MOLI_WEB_LOG",
                  "MOLI_ALLOW_PRIVATE", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
@@ -82,6 +92,14 @@ def command(client, arm, binary, log):
                "--skip-git-repo-check", "-s", "read-only", "--disable", "shell_tool",
                "-m", MODEL, "-c", "model_reasoning_effort=low",
                "-c", 'web_search="disabled"' if moli else 'web_search="live"']
+        if control:
+            # Only the shell switch and prompt vary within the four diagnostic arms.
+            cmd = cmd[:cmd.index("-s")] + cmd[cmd.index("-m"):]
+            cmd += ["-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true",
+                    "-c", "features.apps=false", "-c", "features.plugins=false",
+                    "-c", "features.memories=false", "-c", "skills.include_instructions=false"]
+            if control in ("closed", "prompt"):
+                cmd += ["--disable", "shell_tool"]
         if moli:
             args = json.dumps([str(SERVER), "--tools", "fetch,search"])
             cmd += ["-c", 'mcp_servers.moli.command="node"', "-c", f"mcp_servers.moli.args={args}",
@@ -162,7 +180,7 @@ def measure(client, arm, events, calls):
     return dict(result, tokens=tokens + result["extra"], session=digest(session.encode()))
 
 
-def execute(out, client, arm, task, binary, timeout):
+def execute(out, client, arm, task, binary, timeout, control):
     key, (url, q) = task
     path = out / f"{client}-{arm}-{digest(json.dumps(key).encode())}.json"
     if path.exists():
@@ -172,9 +190,10 @@ def execute(out, client, arm, task, binary, timeout):
     else:
         with tempfile.TemporaryDirectory() as cwd:
             log = Path(cwd) / "calls.jsonl"
-            cmd, env = command(client, arm, binary, log)
+            cmd, env = command(client, arm, binary, log, control)
+            question = codex_task(url, q, control in ("prompt", "both"))
             start = time.monotonic()
-            p = subprocess.run(cmd + [prompt(url, q)], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
+            p = subprocess.run(cmd + [question], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
                                capture_output=True, timeout=timeout)
             elapsed = round(time.monotonic() - start, 2)
             calls = [json.loads(line) for line in log.read_bytes().splitlines()] if log.exists() else []
@@ -201,11 +220,17 @@ def main():
     parser.add_argument("--out", type=Path, default=Path(__file__).with_name("results"))
     parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--codex-control", choices=("closed", "prompt", "shell", "both"),
+                        help="Codex diagnostic arm. shell and both enable networked commands.")
     args = parser.parse_args()
+    if args.codex_control and args.client != "codex":
+        parser.error("--codex-control requires --client codex")
     if not 1 <= args.limit <= 811 or args.jobs < 1:
         parser.error("Choose 1–811 questions and at least one worker")
     os.umask(0o077)
     out = args.out.resolve()
+    if args.codex_control:
+        out = out / args.codex_control
     out.mkdir(parents=True, exist_ok=True)
     if args.offline and not all((out / f).is_file() for f in ("definition.json", "query_contract.py")):
         parser.error("Offline mode requires the pinned definition and scoring code")
@@ -220,7 +245,7 @@ def main():
                 parser.error("Set MOLI_BINARY to a Moli executable")
             versions = {x: subprocess.check_output([x, "--version"], text=True).strip()
                         for x in [client, "node", binary]}
-            config = dict(versions=versions, model=MODEL, server=digest(SERVER.read_bytes()),
+            config = dict(control=args.codex_control, versions=versions, model=MODEL, server=digest(SERVER.read_bytes()),
                           runner=digest(Path(__file__).read_bytes()), dataset=DATA_HASH, scorer=SCORER_HASH)
             manifest = out / (client + "-config.json")
             if manifest.exists() and json.loads(manifest.read_text()) != config:
@@ -246,7 +271,7 @@ def main():
                     key = digest(json.dumps(task[0]).encode())
                     if not (out / f"{client}-{arm}-{key}.json").exists():
                         raise FileNotFoundError(f"Missing {client} {arm} question {index+1}")
-                row[arm] = execute(out, client, arm, task, binary, args.timeout)
+                row[arm] = execute(out, client, arm, task, binary, args.timeout, args.codex_control)
             print(client, index + 1, "paired", flush=True)
             return row
 
@@ -267,9 +292,11 @@ def main():
                     predictions[str(i)] = None
             for v in contract["score"](truth, predictions)["queries"]:
                 rows[int(v["case_id"])][arm]["ok"] = v["accepted"]
-            print(client, arm, sum(r[arm]["ok"] for r in rows), "/", len(rows),
-                  "tokens", sum(r[arm]["tokens"] for r in rows),
-                  "median seconds", statistics.median(r[arm]["seconds"] for r in rows))
+            print(client, arm, sum(r[arm]["ok"] for r in rows), "/", len(rows))
+            for metric in ("seconds", "tokens"):
+                values = sorted(r[arm][metric] for r in rows)
+                print(metric, "mean", round(statistics.mean(values), 2), "P50",
+                      statistics.median(values), "P95", values[(95 * len(values) - 1) // 100])
         for i, row in enumerate(rows):
             row.update(number=i+1, key=tasks[i][0], url=tasks[i][1][0])
         (out / (client + "-pairs.json")).write_text(json.dumps(rows, indent=2, ensure_ascii=False))

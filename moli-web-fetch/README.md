@@ -1,22 +1,35 @@
 # Read web pages with Moli in Claude Code and Codex
 
-[Moli](https://github.com/lexmount/moli) runs page scripts locally and returns Markdown. Try it on a page that only loads its content after JavaScript runs.
+Use [Moli](https://github.com/lexmount/moli) when a site needs JavaScript before it shows the content you want.
 
-## Install
+## Switch readers
 
-Use Node.js 18 or later on macOS or Linux. Sign in to the clients you use first. The installer configures both if both are on your PATH. It downloads Moli if needed. Set `MOLI_BINARY` to use an existing executable.
+[Watch the 54-second demo](demo.mp4) · [Open the full comparison](https://yours.lexmount.cn/artifact-site/s/Z6SAFdm1cU9t) (internal)
+
+On macOS or Linux, install Node.js 18+ and sign in to the clients you use. From this directory, run `./install.sh`. Alternatively, download the standalone script from the use case and run `sh ~/Downloads/moli-web-fetch.sh`. It configures both clients if present and downloads Moli if needed. Set `MOLI_BINARY` to use a local executable.
+
+Open a new terminal. Ask “Read https://quotes.toscrape.com/js/ and give the first quote’s author.” Expect **Albert Einstein**. Check the timestamp and `Moli Web Fetch  OK` for your client.
 
 ```sh
-git clone https://github.com/lexmount/lexmount-examples
-cd lexmount-examples/moli-web-fetch
-./install.sh
+node ~/.moli-web/setup.mjs status
 ```
 
-Open a new terminal and ask as usual, for example, “Read https://quotes.toscrape.com/js/ and list the authors.”
+To restore the built-in tools, run `node ~/.moli-web/setup.mjs uninstall` and open a new terminal.
 
-Run `./install.sh status` in this directory. Look for a **new timestamp** and `Moli Web Fetch  OK`. The status file contains only the latest call's time, provider, outcome, duration and optional token count. It is shared between clients. A previous success does not confirm that a later question used Moli.
+## What changed in Web Extract?
 
-Run `./install.sh uninstall` and open a new terminal to restore the built-in tools.
+Each arm answered the same 811 questions using GPT-6 Luna. Times include client startup. Tokens include cached input once and any extra Codex search calls.
+
+| Client | Reader | Correct | Tokens per question (mean / P50 / P95) | Seconds per question (mean / P50 / P95) |
+| --- | --- | ---: | ---: | ---: |
+| Codex | Built-in | 462 / 811 (57.0%) | 71,471 / 49,524 / 156,786 | 15.03 / 13.31 / 25.01 |
+| Codex | Moli | 623 / 811 (76.8%) | 55,374 / 42,466 / 123,073 | 18.18 / 14.72 / 34.66 |
+| Claude Code | Built-in | 406 / 811 (50.1%) | 23,149 / 16,132 / 48,791 | 8.99 / 7.93 / 16.41 |
+| Claude Code | Moli | 608 / 811 (75.0%) | 20,077 / 15,928 / 46,262 | 12.05 / 10.47 / 23.66 |
+
+Moli gained the most on dynamic and access-restricted sites. Both Codex arms had shell access disabled to measure the web tools. In a separate check with shell access and Webstone’s natural JSON prompt, both Codex setups scored 40/50 on the first 50 questions in hash order. Codex ran commands on eight questions with the built-in reader and one with Moli. The full benchmark measures web tools under stricter conditions. Both Claude Code arms used the built-in web-fetch agent. These are saved results for Moli 1.1.36.
+
+To distribute a standalone installer without repository access, run `node bundle.mjs > moli-web-fetch.sh` and share that file.
 
 ## How it works
 
