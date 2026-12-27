@@ -29,10 +29,10 @@ test('a downloaded installer works without the repo, leaves independent receipts
   const ccPath = config.env.MOLI_WEB_STATUS;
   const cxPath = JSON.parse(codex.match(/MOLI_WEB_STATUS = (".*?") }/)[1]);
   assert.notEqual(ccPath,cxPath);
-  for (const [path,tools] of [[ccPath,'fetch'],[cxPath,'fetch,search']]) {
+  for (const [path,tools] of [[ccPath,'fetch'],[cxPath,'web']]) {
     env.MOLI_WEB_STATUS=path;
     run(process.execPath,[join(dir,'server.mjs'),'--tools',tools],
-      JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'web_fetch',arguments:{url:'https://example.org'}}})+'\n');
+      JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:tools==='web'?'web':'web_fetch',arguments:{...(tools==='web'?{action:'open'}:{}),url:'https://example.org'}}})+'\n');
   }
   const manage = join(dir,'setup.mjs');
   const status = run(process.execPath,[manage,'status']);

@@ -44,9 +44,9 @@ test('tool status identifies the reader without disclosing URLs or page content'
   mkdirSync(dir);
   const status = join(dir, 'last-call.json');
   const env = { ...process.env, HOME: home, MOLI_WEB_STATUS: status, MOLI_BINARY: binary };
-  for (const tools of ['fetch', 'fetch,search']) {
+  for (const tools of ['fetch', 'web']) {
     for (const url of ['https://example.org/?private=query', 'file:///private']) {
-      const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'web_fetch', arguments: { url } } };
+      const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tools === 'web' ? 'web' : 'web_fetch', arguments: tools === 'web' ? { action:'open', url } : { url } } };
       const child = spawnSync(process.execPath, [join(root, 'server.mjs'), '--tools', tools], { input: JSON.stringify(request) + '\n', env });
       assert.equal(child.status, 0, child.stderr.toString());
       const result = JSON.parse(child.stdout).result;

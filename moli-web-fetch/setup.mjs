@@ -54,8 +54,9 @@ function codexOn(moli) {
   save(CODEX, `${BEGIN}\nweb_search = "disabled"\n${END}\n${kept}${rest}${(kept + rest).endsWith('\n') || !(kept + rest) ? '' : '\n'}${BEGIN}
 [mcp_servers.moli]
 command = ${q(NODE)}
-args = [${q(join(DIR, 'server.mjs'))}, "--tools", "fetch,search"]
+args = [${q(join(DIR, 'server.mjs'))}, "--tools", "web"]
 env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)} }
+env_vars = ["MOLI_SEARCH_PROVIDER", "MOLI_OPENAI_API_KEY"]
 omit_tools_from = ["deferred"]
 ${END}\n`);
 }
@@ -93,5 +94,7 @@ if (action === 'status') {
   const done = [];
   if (has('codex')) { codexOn(moli); done.push('Codex'); }
   if (has('claude')) { claudeOn(moli); done.push('Claude Code'); }
+  if (has('codex') && !process.env.MOLI_OPENAI_API_KEY && process.env.MOLI_SEARCH_PROVIDER !== 'moli')
+    console.log('Codex search needs MOLI_OPENAI_API_KEY or MOLI_SEARCH_PROVIDER=moli. Reading URLs needs neither.');
   console.log(`Moli Web Fetch enabled for ${done.join(' and ')}. Open a new terminal. Run node ~/.moli-web/setup.mjs status after a request.`);
 } else throw new Error('Usage: ./install.sh [install|status|uninstall]');

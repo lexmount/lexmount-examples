@@ -10,6 +10,7 @@ if [ "${OFFLINE:-0}" = 1 ]; then
 else
     : "${OPENAI_API_KEY:?Set OPENAI_API_KEY for Claude Code}"
     ./openai.sh --client claude --jobs "${CLAUDE_JOBS:-1}" --limit "$limit" --out "$dest"
+    export MOLI_OPENAI_API_KEY="${MOLI_OPENAI_API_KEY:-$OPENAI_API_KEY}"
     unset OPENAI_API_KEY
     uv run run.py --client codex --jobs "${CODEX_JOBS:-1}" --limit "$limit" --out "$dest"
     uv run children.py --jobs "${CHILD_JOBS:-1}" --limit "$limit" --out "$dest/children"

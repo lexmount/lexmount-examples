@@ -15,13 +15,14 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from run import MODEL, SERVER, codex_task, digest, private_codex_home
+from run import MODEL, SERVER, digest, moli_action, private_codex_home
+from url_only import bundle, questions, trace
 
 PARENT = "gpt-6.3-astra"
 
 
 class Dispatcher:
-    def __init__(self, work, home, moli):
+    def __init__(self, work, home, moli, url_only=False):
         self.inbox = queue.Queue()
         self.work = work
         self.events = []
@@ -30,6 +31,7 @@ class Dispatcher:
         config = {
             "model": PARENT,
             "agents.enabled": True,
+            "features.multi_agent_v2": True,
             "agents.default_subagent_model": MODEL,
             "agents.default_subagent_reasoning_effort": "low",
             "agents.max_concurrent_threads_per_session": 16,
@@ -40,12 +42,16 @@ class Dispatcher:
             "sandbox_workspace_write.network_access": True,
             "web_search": "disabled" if moli else "live",
         }
+        if url_only:
+            config["features.shell_tool"] = False
+            config["sandbox_workspace_write.network_access"] = False
         if moli:
             config.update(
                 {
+                    "mcp_servers.moli.env_vars": ["MOLI_SEARCH_PROVIDER", "MOLI_OPENAI_API_KEY"],
                     "mcp_servers.moli.command": "node",
                     "mcp_servers.moli.omit_tools_from": ["deferred"],
-                    "mcp_servers.moli.args": [str(SERVER), "--tools", "fetch,search"],
+                    "mcp_servers.moli.args": [str(SERVER), "--tools", "web"],
                     "mcp_servers.moli.env.MOLI_BINARY": moli,
                 }
             )
@@ -146,12 +152,12 @@ class Dispatcher:
 
 
 @contextmanager
-def dispatcher(moli):
+def dispatcher(moli, url_only=False):
     with tempfile.TemporaryDirectory(prefix="web-extract-") as root:
         home, work = Path(root) / "codex", Path(root) / "work"
         private_codex_home(home)
         work.mkdir()
-        session = Dispatcher(work, home, moli)
+        session = Dispatcher(work, home, moli, url_only)
         try:
             session.start()
             yield session
@@ -165,7 +171,7 @@ def dispatcher(moli):
             session.proc.stdout.close()
 
 
-def collect(parent, events, calls, questions, arm):
+def collect(parent, events, calls, questions, arm, *, actions=None):
     """Match each dispatch by call ID, then measure only that child's turn."""
     starts, usage, ends, items, agents = {}, {}, {}, {}, {}
     if any(c["name"] not in ("spawn_agent", "wait_agent") for c in calls):
@@ -236,7 +242,9 @@ def collect(parent, events, calls, questions, arm):
             if i["type"] == "mcpToolCall":
                 if arm != "moli" or i["server"] != "moli":
                     raise ValueError("Wrong MCP server")
-                reads += i["tool"] == "web_fetch"
+                action = moli_action(i)
+                reads += action in ("open", "find", "web_fetch")
+                searches += action == "search"
                 if i["tool"] == "web_search":
                     searches += 1
                     extra += i["result"]["_meta"]["tokens"]
@@ -253,10 +261,12 @@ def collect(parent, events, calls, questions, arm):
             searches=searches,
             commands=commands,
         )
+        if actions is not None:
+            actions[key] = trace(items[tid])
     return rows, usage[parent]["totalTokens"]
 
 
-def run_batches(out, arm, tasks, binary, jobs, batch_size, timeout):
+def run_batches(out, arm, tasks, binary, jobs, batch_size, timeout, url_only=False):
     import uuid
     from concurrent.futures import ThreadPoolExecutor
 
@@ -271,7 +281,7 @@ def run_batches(out, arm, tasks, binary, jobs, batch_size, timeout):
         for attempt in range(3):
             if not group or stop.is_set():
                 return
-            with dispatcher(binary if arm == "moli" else None) as session:
+            with dispatcher(binary if arm == "moli" else None, url_only) as session:
                 previous = 0
                 while group and not stop.is_set():
                     keys = group[0]
@@ -328,6 +338,7 @@ def main():
     parser.add_argument("--batch", type=int, default=4)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--url-only", action="store_true", help="Require same-page extraction with no searches or commands")
     args = parser.parse_args()
     if not 1 <= args.limit <= 811 or not 1 <= args.batch <= 12 or args.jobs < 1:
         parser.error("Check limit, batch and jobs")
@@ -338,23 +349,30 @@ def main():
         parser.error("Missing offline inputs")
     caseset = cases(pinned(out / "definition.json", DATA, DATA_HASH))[: args.limit]
     source = pinned(out / "query_contract.py", SCORER, SCORER_HASH)
-    qs = {f"case_{i}": codex_task(url, q, True) for i, (_, (url, q)) in enumerate(caseset, 1)}
+    qs = questions(caseset, args.url_only)
+    manifest = out / "config.json"
+    prompt_hash = digest(json.dumps(list(qs.values())).encode())
+    if manifest.exists():
+        if json.loads(manifest.read_bytes())["prompts"] != prompt_hash:
+            parser.error("Different prompt, mode or limit. Use a fresh output directory")
+    elif args.url_only and (args.offline or any(out.glob("*/*.json"))):
+        parser.error("Cannot verify the URL-only prompt without the run manifest")
     arms = ("native", "moli")
     if not args.offline:
         binary = shutil.which(os.getenv("MOLI_BINARY", "moli"))
         if not binary:
             parser.error("Set MOLI_BINARY")
-        manifest = out / "config.json"
         config = dict(
             parent=PARENT,
             child=MODEL,
             batch=args.batch,
+            search=os.getenv("MOLI_SEARCH_PROVIDER") or "openai",
             server=digest(SERVER.read_bytes()),
             versions=[
                 subprocess.check_output([x, "--version"], text=True).strip()
                 for x in ("codex", binary, "node")
             ],
-            prompts=digest(json.dumps(list(qs.values())).encode()),
+            prompts=prompt_hash,
         )
         if manifest.exists() and json.loads(manifest.read_bytes()) != config:
             parser.error("Changed input, use a new directory")
@@ -362,7 +380,7 @@ def main():
         with ThreadPoolExecutor(2) as pool:
             list(
                 pool.map(
-                    lambda arm: run_batches(out, arm, qs, binary, args.jobs, args.batch, args.timeout), arms
+                    lambda arm: run_batches(out, arm, qs, binary, args.jobs, args.batch, args.timeout, args.url_only), arms
                 )
             )
     contract = {}
@@ -380,7 +398,8 @@ def main():
         for path in (out / arm).glob("*.json"):
             batch = json.loads(path.read_bytes())
             keys = {k: qs[k] for k in batch["rows"]}
-            rows, total = collect(batch["parent"], batch["events"], batch["calls"], keys, arm)
+            actions = {} if args.url_only else None
+            rows, total = collect(batch["parent"], batch["events"], batch["calls"], keys, arm, actions=actions)
             if rows != batch["rows"] or total != batch["overhead"] + batch["prior"]:
                 raise ValueError("Changed batch receipt")
             overhead += batch["overhead"]
@@ -388,6 +407,8 @@ def main():
                 if row["session"] in seen or key in answers:
                     raise ValueError("Repeated session or case")
                 seen.add(row["session"])
+                if args.url_only:
+                    row["actions"] = actions[key]
                 pairs[int(key[5:]) - 1][arm] = row
                 try:
                     answers[key] = contract["strict_json"](row["answer"])
@@ -395,10 +416,15 @@ def main():
                     answers[key] = None
         if answers.keys() != qs.keys():
             raise ValueError("Incomplete run")
+        dispatch[arm] = overhead
+        if args.url_only:
+            continue
         for v in contract["score"](truth, answers)["queries"]:
             pairs[int(v["case_id"][5:]) - 1][arm].update(ok=v["accepted"])
-        dispatch[arm] = overhead
         print(arm, sum(r[arm]["ok"] for r in pairs), len(pairs), "dispatcher tokens", overhead)
+    if args.url_only:
+        bundle(out, pairs, dispatch, args.limit)
+        return
     (out / "dispatch.json").write_text(json.dumps(dispatch))
     (out / "child-pairs.json").write_text(json.dumps(pairs, indent=2))
 
