@@ -23,13 +23,29 @@ function fixture(t) {
     writeFileSync(join(home, name), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
   const vs = join(home, process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Code/User');
   mkdirSync(vs, { recursive: true });
+  const failWrite = (file) => {
+    const preload = join(home, 'fail-write.cjs');
+    writeFileSync(
+      preload,
+      `const fs=require('node:fs'), rename=fs.renameSync;
+    fs.renameSync=(src,dest)=>{if(dest===${JSON.stringify(file)})throw Error('simulated write failure');return rename(src,dest)};
+    require('node:module').syncBuiltinESMExports();`,
+    );
+    const r = spawnSync(
+      process.execPath,
+      ['--require', preload, fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install'],
+      { env, cwd: home, encoding: 'utf8' },
+    );
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /simulated write failure/);
+  };
   const run = (...args) =>
     spawnSync(process.execPath, [fileURLToPath(new URL('../setup.mjs', import.meta.url)), ...args], {
       env,
       cwd: home,
       encoding: 'utf8',
     });
-  return { home, run, settings: join(vs, 'settings.json'), config: join(home, '.codex/config.toml') };
+  return { home, run, failWrite, settings: join(vs, 'settings.json'), config: join(home, '.codex/config.toml') };
 }
 test('Claude only covers VS Code and terminal, retains comments and later edits', (t) => {
   const { home, run, settings, config } = fixture(t);
@@ -219,18 +235,11 @@ test('broken configuration markers stop both reinstall and removal before files 
   }
 });
 test('failed config writes preserve prior state for both install and upgrade', (t) => {
-  const { home, run, config } = fixture(t);
-  const dir = join(home, '.codex'),
-    state = join(home, '.moli-web/codex-previous.json');
-  mkdirSync(dir);
+  const { home, run, config, failWrite } = fixture(t);
+  const state = join(home, '.moli-web/codex-previous.json');
   for (const attempt of [0, 1]) {
     const old = attempt ? readFileSync(state, 'utf8') : null;
-    chmodSync(dir, 0o500);
-    try {
-      assert.notEqual(run('install', '--client', 'codex').status, 0);
-    } finally {
-      chmodSync(dir, 0o700);
-    }
+    failWrite(config);
     assert.equal(existsSync(state) ? readFileSync(state, 'utf8') : null, old);
     assert.equal(run('install', '--client', 'codex').status, 0);
   }
@@ -305,4 +314,24 @@ printf '{"id":1,"method":"tools/call","params":{"name":"web","arguments":{"actio
   const check = run('verify', 'codex');
   assert.equal(check.status, 0, check.stderr);
   assert.match(check.stdout, /Moli Web Fetch OK/);
+});
+test('a read-only shell configuration must not silently activate other global clients', (t) => {
+  const { run, home, config, settings } = fixture(t);
+  const rc = join(home, '.zshrc');
+  writeFileSync(rc, 'export MY_SETTING=1\n', { mode: 0o400 });
+  const result = run('install');
+  assert.notEqual(result.status, 0);
+  assert.ok(!existsSync(config) && !existsSync(settings));
+  assert.equal(readFileSync(rc, 'utf8'), 'export MY_SETTING=1\n');
+});
+
+test('failure writing the last shell file rolls back both clients and allows retry', (t) => {
+  const { home, config, settings, run, failWrite } = fixture(t);
+  const rc = join(home, '.zshrc');
+  writeFileSync(rc, 'export MY_SETTING=1\n');
+  failWrite(rc);
+  for (const f of [settings, config, join(home, '.moli-web/claude-wrapper')]) assert.ok(!existsSync(f));
+  assert.equal(readFileSync(rc, 'utf8'), 'export MY_SETTING=1\n');
+  assert.equal(run('install').status, 0);
+  assert.equal(run('uninstall').status, 0);
 });

@@ -69,13 +69,16 @@ function has(name) {
 const node = has('node') || process.execPath,
   q = JSON.stringify;
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
+let writes;
 function save(f, s) {
+  const target = f;
   mkdirSync(dirname(f), { recursive: true });
   if (existsSync(f) && lstatSync(f).isSymbolicLink()) f = realpathSync(f);
   const tmp = f + '.moli-' + randomUUID();
-  writeFileSync(tmp, s, { mode: 0o600 });
   try {
+    writeFileSync(tmp, s, { mode: existsSync(f) ? statSync(f).mode & 0o777 : 0o600 });
     renameSync(tmp, f);
+    writes?.set(target, s);
   } finally {
     rmSync(tmp, { force: true });
   }
@@ -104,6 +107,14 @@ function editorText() {
     '\n// <<< moli-web-fetch <<<\n' +
     rest
   );
+}
+function shellFiles() {
+  const files = rcs
+    .slice(0, 2)
+    .filter((f) => existsSync(f) || f.endsWith((process.env.SHELL || 'zsh').split('/').pop() + 'rc'));
+  const login = rcs.slice(2).find(existsSync);
+  if (login && (login !== rcs[4] || process.env.SHELL?.endsWith('/bash'))) files.push(login);
+  return files;
 }
 function claudeOn(moli, settings) {
   save(
@@ -142,14 +153,10 @@ function claude {
 }
 ${end}
 `;
-  const files = rcs
-    .slice(0, 2)
-    .filter((f) => existsSync(f) || f.endsWith((process.env.SHELL || 'zsh').split('/').pop() + 'rc'));
-  const login = rcs.slice(2).find(existsSync);
-  if (login && (login !== rcs[4] || process.env.SHELL?.endsWith('/bash'))) files.push(login);
+  const files = shellFiles();
   for (const f of files) {
     const old = strip(read(f));
-    writeFileSync(
+    save(
       f,
       old +
         (old && !old.endsWith('\n') ? '\n' : '') +
@@ -225,7 +232,6 @@ env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)} }
 env_vars = ["MOLI_SEARCH_PROVIDER", "MOLI_OPENAI_API_KEY"]
 omit_tools_from = ["deferred"]
 ${end}\n`;
-  const oldState = read(state);
   save(
     state,
     q({
@@ -236,13 +242,7 @@ ${end}\n`;
     }),
   );
   const next = body + (body.endsWith('\n') ? '' : '\n') + server;
-  try {
-    save(config, raw.includes('\r\n') ? next.replaceAll('\n', '\r\n') : next);
-  } catch (error) {
-    if (oldState) save(state, oldState);
-    else rmSync(state, { force: true });
-    throw error;
-  }
+  save(config, raw.includes('\r\n') ? next.replaceAll('\n', '\r\n') : next);
 }
 const manifest = join(DIR, 'install.json');
 const previous = JSON.parse(read(manifest) || '{}');
@@ -370,6 +370,38 @@ function uninstall() {
   }
   console.log('Removed. Restart your terminal and reload VS Code.');
 }
+function applySettings(files, change) {
+  const before = new Map();
+  for (const file of files) {
+    if (existsSync(file)) {
+      if (!(statSync(file).mode & 0o222)) throw Error('Read-only configuration: ' + file);
+      accessSync(file, constants.W_OK);
+      before.set(file, read(file));
+    } else before.set(file, null);
+  }
+  const applied = new Map();
+  writes = applied;
+  try {
+    change();
+  } catch (error) {
+    writes = undefined;
+    const errors = [error];
+    for (const [file, value] of [...applied].reverse()) {
+      const prior = before.get(file);
+      try {
+        if (read(file) !== value) throw Error('Concurrent edit in ' + file);
+        if (prior === null) rmSync(file, { force: true });
+        else if (read(file) !== prior) save(file, prior);
+      } catch (rollbackError) {
+        errors.push(rollbackError);
+      }
+    }
+    if (errors.length > 1) throw new AggregateError(errors, 'Could not restore all settings');
+    throw error;
+  } finally {
+    writes = undefined;
+  }
+}
 async function install(client) {
   const cx = client === 'codex' || (client === 'both' && has('codex'));
   const cc = client === 'claude' || (client === 'both' && has('claude'));
@@ -413,20 +445,26 @@ async function install(client) {
   } finally {
     if (stage) rmSync(stage, { force: true, recursive: true });
   }
-  if (HERE !== realpathSync(DIR))
-    for (const f of ['server.mjs', 'setup.mjs']) copyFileSync(join(HERE, f), join(DIR, f));
-  if (project && !existsSync(join(DIR, '.gitignore'))) save(join(DIR, '.gitignore'), '*\n');
-  save(
-    manifest,
-    q({
-      ...previous,
-      created,
-      codex: cx && !project ? config : previous.codex,
-      editor: settings ? editor : previous.editor,
-    }),
-  );
-  if (cx) codexOn(process.env.MOLI_BINARY);
-  if (cc) claudeOn(process.env.MOLI_BINARY, settings);
+  const files = [manifest, join(DIR, 'server.mjs'), join(DIR, 'setup.mjs')];
+  if (cx) files.push(...(project ? [launcher] : [state, config]));
+  if (cc) files.push(wrapper, mcp, ...(project ? [] : shellFiles()));
+  if (settings) files.push(editor);
+  applySettings(files, () => {
+    if (HERE !== realpathSync(DIR))
+      for (const f of ['server.mjs', 'setup.mjs']) save(join(DIR, f), read(join(HERE, f)));
+    if (project && !existsSync(join(DIR, '.gitignore'))) save(join(DIR, '.gitignore'), '*\n');
+    save(
+      manifest,
+      q({
+        ...previous,
+        created,
+        codex: cx && !project ? config : previous.codex,
+        editor: settings ? editor : previous.editor,
+      }),
+    );
+    if (cx) codexOn(process.env.MOLI_BINARY);
+    if (cc) claudeOn(process.env.MOLI_BINARY, settings);
+  });
   console.log(
     'Configured',
     cx ? 'Codex' : '',
