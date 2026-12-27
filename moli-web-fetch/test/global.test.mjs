@@ -120,19 +120,24 @@ test('concurrent servers keep distinct receipts and continue after a malformed U
   const file = join(home, '.moli-web/codex-last.json');
   assert.equal(run('install', '--client', 'codex').status, 0);
   const requests = Array.from({ length: 6 }, (_, i) => 'abcde123-0000-0000-0000-00000000000' + i);
-  await Promise.all(
+  const results = await Promise.allSettled(
     requests.map(
       (check) =>
         new Promise((done, fail) => {
           const p = spawn(process.execPath, [join(home, '.moli-web/server.mjs'), '--tools', 'web'], {
+            timeout: 10000,
+            killSignal: 'SIGKILL',
             env: { HOME: home, MOLI_WEB_STATUS: file, MOLI_BINARY: join(home, 'moli') },
           });
+          let error;
+          p.on('error', (e) => (error = e));
+          p.stdin.on('error', (e) => (error = e));
           let out = '';
           p.stdout.on('data', (c) => (out += c));
           p.on('close', (code) =>
-            code === 0 && out.includes('"isError":true') && out.includes('"isError":false')
+            !error && code === 0 && out.includes('"isError":true') && out.includes('"isError":false')
               ? done()
-              : fail(Error('Missing response')),
+              : fail(error || Error('Missing response')),
           );
           p.stdin.end(
             [{ toString: null }, 'https://example.com/?moli_check=' + check]
@@ -149,6 +154,7 @@ test('concurrent servers keep distinct receipts and continue after a malformed U
         }),
     ),
   );
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
   const logs = run('logs').stdout;
   for (const check of requests) assert.ok(logs.includes(check));
   assert.equal(logs.match(/FAILED/g)?.length, 6);
@@ -157,7 +163,8 @@ test('a check finished just before midnight is still visible after the next UTC 
   const { home, run } = fixture(t);
   assert.equal(run('install', '--client', 'codex').status, 0);
   const file = join(home, '.moli-web/codex-last.json');
-  const day = (offset) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+  const now = Date.now();
+  const day = (offset) => new Date(now - offset * 86400000).toISOString().slice(0, 10);
   for (const offset of [0, 1])
     writeFileSync(
       file + '.' + day(offset) + '.jsonl',
@@ -167,4 +174,38 @@ test('a check finished just before midnight is still visible after the next UTC 
   assert.ok(output.includes(day(1)) && output.includes(day(0)));
   assert.equal(run('uninstall').status, 0);
   assert.ok(!existsSync(file + '.' + day(1) + '.jsonl'));
+});
+test('Codex restores comments, CRLF and missing final newline through reinstall', (t) => {
+  const { config, home, run } = fixture(t);
+  mkdirSync(join(home, '.codex'));
+  const old = '# web_search = "live"\r\nweb_search = "live"\r\nmodel = "m"';
+  writeFileSync(config, old);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(run('install', '--client', 'codex').status, 0);
+    const current = readFileSync(config, 'utf8');
+    assert.ok(current.startsWith('# web_search = "live"\r\n'));
+    assert.equal(current.match(/^web_search/gm).length, 1);
+  }
+  assert.equal(run('uninstall').status, 0);
+  assert.equal(readFileSync(config, 'utf8'), old);
+});
+test('broken configuration markers stop both reinstall and removal before files change', (t) => {
+  const { config, home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  const before = readFileSync(config, 'utf8');
+  const server = join(home, '.moli-web/server.mjs');
+  const original = readFileSync(server, 'utf8') + '\n// local check';
+  writeFileSync(server, original);
+  for (const damaged of [
+    before.replace(/# <<< moli-web-fetch <<<\n$/, ''),
+    before.replace(/^# >>>.*\n/, ''),
+    before.replace('required = true', 'required = false'),
+  ]) {
+    writeFileSync(config, damaged);
+    for (const action of ['uninstall', 'install']) {
+      assert.notEqual(run(action).status, 0);
+      assert.equal(readFileSync(config, 'utf8'), damaged);
+      assert.equal(readFileSync(server, 'utf8'), original);
+    }
+  }
 });

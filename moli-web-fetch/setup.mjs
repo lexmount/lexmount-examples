@@ -150,20 +150,37 @@ ${end}
     );
   }
 }
+const searchBlock = begin + '\nweb_search = "disabled"\n' + end + '\n';
+function originalConfig() {
+  const raw = read(config);
+  if (!raw.includes(begin) && !raw.includes(end) && !existsSync(state)) return raw;
+  const text = raw.replaceAll('\r\n', '\n');
+  const prev = JSON.parse(read(state) || '{}');
+  const blocks = [...text.matchAll(/^# >>> moli-web-fetch >>>\n[\s\S]*?^# <<< moli-web-fetch <<<\n/gm)];
+  const server = blocks[1]?.[0];
+  if (
+    !existsSync(state) ||
+    blocks.length !== 2 ||
+    text.split(begin).length !== 3 ||
+    text.split(end).length !== 3 ||
+    blocks[0][0] !== searchBlock ||
+    !server.startsWith(begin + '\n[mcp_servers.moli]\n') ||
+    (prev.server && server !== prev.server)
+  )
+    throw Error('Check modified Moli blocks in ' + config);
+  let restored = text.slice(0, blocks[1].index) + text.slice(blocks[1].index + server.length);
+  restored =
+    restored.slice(0, blocks[0].index) +
+    (prev.web_search ? prev.web_search + '\n' : '') +
+    restored.slice(blocks[0].index + searchBlock.length);
+  if (prev.noNewline && restored.endsWith('\n')) restored = restored.slice(0, -1);
+  return raw.includes('\r\n') ? restored.replaceAll('\n', '\r\n') : restored;
+}
 function codexOff() {
   if (project) return;
-  const text = read(config);
-  if (!text.includes(begin)) return;
-  const prev = JSON.parse(read(state));
-  if (!text.includes(begin + '\nweb_search = "disabled"\n' + end + '\n') || text.split(begin).length !== 3)
-    throw Error('Check modified Moli blocks in ' + config);
-  const restored = strip(
-    text.replace(
-      begin + '\nweb_search = "disabled"\n' + end + '\n',
-      prev.web_search ? prev.web_search + '\n' : '',
-    ),
-  );
-  if (!restored && prev.created) rmSync(config);
+  const restored = originalConfig();
+  if (!existsSync(state)) return;
+  if (!restored && JSON.parse(read(state)).created) rmSync(config);
   else save(config, restored);
 }
 function codexOn(moli) {
@@ -185,17 +202,13 @@ function codexOn(moli) {
     chmodSync(launcher, 0o700);
     return;
   }
-  codexOff();
-  const text = read(config),
-    line = text.split(/^\s*\[/m)[0].match(/^[ \t]*web_search\s*=.*$/m)?.[0];
-  save(state, q({ web_search: line, created: !existsSync(config) }));
-  const key = begin + '\nweb_search = "disabled"\n' + end;
-  const body = line ? text.replace(line, key) : key + '\n' + text;
-  save(
-    config,
-    body +
-      (body.endsWith('\n') ? '' : '\n') +
-      `${begin}
+  const raw = originalConfig();
+  const text = raw.replaceAll('\r\n', '\n');
+  const line = text.split(/^\s*\[/m)[0].match(/^[ \t]*web_search[ \t]*=.*$/m);
+  const body = line
+    ? text.slice(0, line.index) + searchBlock.slice(0, -1) + text.slice(line.index + line[0].length)
+    : searchBlock + text;
+  const server = `${begin}
 [mcp_servers.moli]
 required = true
 command = ${q(node)}
@@ -203,8 +216,18 @@ args = [${q(join(DIR, 'server.mjs'))}, "--tools", "web"]
 env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)} }
 env_vars = ["MOLI_SEARCH_PROVIDER", "MOLI_OPENAI_API_KEY"]
 omit_tools_from = ["deferred"]
-${end}\n`,
+${end}\n`;
+  save(
+    state,
+    q({
+      web_search: line?.[0],
+      created: existsSync(state) ? JSON.parse(read(state)).created : !existsSync(config),
+      server,
+      noNewline: !!raw && !raw.endsWith('\n'),
+    }),
   );
+  const next = body + (body.endsWith('\n') ? '' : '\n') + server;
+  save(config, raw.includes('\r\n') ? next.replaceAll('\n', '\r\n') : next);
 }
 const manifest = join(DIR, 'install.json');
 const previous = JSON.parse(read(manifest) || '{}');
@@ -336,7 +359,7 @@ async function install(client) {
   const cc = client === 'claude' || (client === 'both' && has('claude'));
   if ((!cx && !cc) || (cx && !has('codex')) || (cc && !has('claude')))
     throw Error('Requested CLI not found on PATH.');
-  if (!project && cx && /^\s*\[mcp_servers\.moli\]/m.test(strip(read(config))))
+  if (!project && cx && /^\s*\[mcp_servers\.moli\]/m.test(originalConfig()))
     throw Error('Existing mcp_servers.moli in ' + config);
   if (!project && cc && !['bash', 'zsh'].includes((process.env.SHELL || 'zsh').split('/').pop()))
     throw Error('Use Bash or Zsh, or install with --scope project.');
