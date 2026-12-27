@@ -101,7 +101,7 @@ def summary(records, mapping):
                 ]
 
 
-def render(out, records, mapping, overhead):
+def render(out, records, mapping, overhead, *, assigned=False):
     rows = list(summary(records, mapping))
     with (out / "summary.csv").open("w", newline="") as file:
         writer = csv.writer(file)
@@ -145,7 +145,8 @@ b{color:#1268d8}h1{margin:12px 0}h2{margin:36px 0 8px}p{color:#5d6b78}</style>
         "".join(f'<a href="#{k}">{v}</a>' for k, v in TRACKS.items() if any(r[0] == k for r in rows))
     )
     html.append(
-        "<p>每题用量和秒数依次列出均值、P50、P95。进程组计入启动时间。Codex 子代理组仅计子任务和内层搜索，允许执行联网命令。主会话分派用量单列。</p>"
+        "<p>每题只读指定网址。答案匹配且有对应的页面内容记录才算通过。搜索、命令、其他网址或无法核实的动作不计分。每题用量和秒数依次为均值、P50、P95。进程组计启动时间，Codex 子代理单列主会话用量。</p>"
+        if assigned else "<p>每题用量和秒数依次列出均值、P50、P95。进程组计入启动时间。Codex 子代理组仅计子任务和内层搜索，允许执行联网命令。主会话分派用量单列。</p>"
     )
     for family, label in {"all": "任务通过率排名", **TRACKS}.items():
         selected = [r for r in rows if r[0] == family]

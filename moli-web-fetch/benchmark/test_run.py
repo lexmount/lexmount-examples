@@ -51,12 +51,24 @@ class Benchmark(unittest.TestCase):
         with self.assertRaises(ValueError):
             run.measure("codex", "moli", events[:-1], [])
 
+    def test_moli_search_needs_no_additional_model_tokens(self):
+        events = [dict(type="thread.started", thread_id="id")]
+        for action in ("search", "open", "find"):
+            events.append(dict(type="item.completed", item=dict(type="mcp_tool_call", server="moli",
+                               tool="web", arguments=dict(action=action))))
+        events.append(dict(type="turn.completed", usage=dict(input_tokens=100, output_tokens=5)))
+        row = run.measure("codex", "moli", events, [])
+        self.assertEqual((row["reads"], row["searches"], row["tokens"]), (2, 1, 105))
+
     def test_shell_permission_is_symmetric_and_opt_in(self):
         for client_arm in ("native", "moli"):
-            for mode in (None, "closed", "prompt", "shell", "both"):
+            for mode in (None, "closed", "prompt", "shell", "both", "page"):
                 cmd, _ = run.command("codex", client_arm, "/bin/moli", Path("log"), mode)
                 self.assertEqual("shell_tool" in cmd, mode not in ("both", "shell"))
                 self.assertEqual("workspace-write" in cmd, bool(mode))
+                if mode == "page":
+                    self.assertIn("--ephemeral", cmd)
+                    self.assertIn("sandbox_workspace_write.network_access=false", cmd)
                 self.assertEqual('web_search="live"' in cmd, client_arm == "native")
 
     def test_question_does_not_include_the_reference(self):

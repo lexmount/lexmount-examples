@@ -103,14 +103,15 @@ def command(client, arm, binary, log, control=None):
         if control:
             # Only the shell switch and prompt vary within the four diagnostic arms.
             cmd = cmd[:cmd.index("-s")] + cmd[cmd.index("-m"):]
-            cmd += ["-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true",
+            cmd += ["-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=" + ("false" if control == "page" else "true"),
                     "-c", "features.apps=false", "-c", "features.plugins=false",
                     "-c", "features.memories=false", "-c", "skills.include_instructions=false"]
-            if control in ("closed", "prompt"):
+            if control in ("closed", "prompt", "page"):
                 cmd += ["--disable", "shell_tool"]
         if moli:
-            args = json.dumps([str(SERVER), "--tools", "fetch,search"])
+            args = json.dumps([str(SERVER), "--tools", "web"])
             cmd += ["-c", 'mcp_servers.moli.command="node"', "-c", f"mcp_servers.moli.args={args}",
+                    "-c", 'mcp_servers.moli.env_vars=["MOLI_SEARCH_PROVIDER","MOLI_OPENAI_API_KEY"]',
                     "-c", f"mcp_servers.moli.env={{MOLI_BINARY={json.dumps(binary)}}}",
                     "-c", 'mcp_servers.moli.omit_tools_from=["deferred"]']
     else:
@@ -129,6 +130,14 @@ def command(client, arm, binary, log, control=None):
             cmd += ["--mcp-config=" + json.dumps(dict(mcpServers=dict(moli=server)))]
         cmd += ["--include-partial-messages", "--max-turns", "5", "--append-system-prompt", DISPATCH, "-p"]
     return cmd, env
+
+
+def moli_action(item):
+    if item["tool"] == "web":
+        action = (item.get("arguments") or {}).get("action")
+        return action if action in ("open", "find", "search") else "unknown"
+    # Historical receipts used separate tools and a metered search worker.
+    return {"web_fetch": "web_fetch", "web_search": "web_search"}.get(item["tool"], "unknown")
 
 
 def measure(client, arm, events, calls):
@@ -156,7 +165,9 @@ def measure(client, arm, events, calls):
             if item.get("server") == "moli":
                 if arm != "moli":
                     raise ValueError("Unexpected Moli call")
-                result["reads"] += item["tool"] == "web_fetch"
+                action = moli_action(item)
+                result["reads"] += action in ("open", "find", "web_fetch")
+                result["searches"] += action == "search"
                 if item["tool"] == "web_search":
                     result["searches"] += 1
                     result["extra"] += item["result"]["_meta"]["tokens"]
@@ -206,6 +217,9 @@ def execute(out, client, arm, task, binary, timeout, control):
                 private_codex_home(home)
                 env["CODEX_HOME"] = str(home)
             question = codex_task(url, q, control in ("prompt", "both"))
+            if control == "page":
+                from url_only import questions
+                question = questions([task], True)["case_1"]
             start = time.monotonic()
             p = subprocess.run(cmd + [question], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
                                capture_output=True, timeout=timeout)
@@ -234,7 +248,7 @@ def main():
     parser.add_argument("--out", type=Path, default=Path(__file__).with_name("results"))
     parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--offline", action="store_true")
-    parser.add_argument("--codex-control", choices=("closed", "prompt", "shell", "both"),
+    parser.add_argument("--codex-control", choices=("closed", "prompt", "shell", "both", "page"),
                         help="Codex diagnostic arm. shell and both enable networked commands.")
     args = parser.parse_args()
     if args.codex_control and args.client != "codex":
@@ -259,13 +273,23 @@ def main():
                 parser.error("Set MOLI_BINARY to a Moli executable")
             versions = {x: subprocess.check_output([x, "--version"], text=True).strip()
                         for x in [client, "node", binary]}
-            config = dict(control=args.codex_control, versions=versions, model=MODEL, server=digest(SERVER.read_bytes()),
+            config = dict(search=os.getenv("MOLI_SEARCH_PROVIDER") or "openai", control=args.codex_control, versions=versions, model=MODEL, server=digest(SERVER.read_bytes()),
                           runner=digest(Path(__file__).read_bytes()), dataset=DATA_HASH, scorer=SCORER_HASH)
             manifest = out / (client + "-config.json")
             if manifest.exists() and json.loads(manifest.read_text()) != config:
                 parser.error("Version changed. Use a fresh --out directory")
             manifest.write_text(json.dumps(config, indent=2))
 
+        if args.codex_control == "page":
+            from url_only import questions
+            manifest = out / "prompts.sha256"
+            fingerprint = digest(json.dumps(list(questions(tasks, True).values())).encode())
+            if manifest.exists() and manifest.read_text() != fingerprint:
+                parser.error("Different page prompts or question count. Use a fresh directory")
+            if not manifest.exists():
+                if args.offline or any(out.glob("codex-*-*.json")):
+                    parser.error("Missing page prompt manifest")
+                manifest.write_text(fingerprint)
         stopped = threading.Event()
 
         def pair(index):

@@ -2,7 +2,54 @@
 
 Run the comparison from a terminal without an editor, existing chat or global agent configuration. Live runs consume model quota and read changing websites. For recorded results, use the offline bundle below.
 
-## Run all six methods
+## Compare readers on a supplied URL
+
+Start with one question across all six methods. You need macOS or Linux, Node.js 18+, uv, Codex, Claude Code and Moli. Sign in to Codex with GPT-6.3 Astra and GPT-6 Luna access. Export an official OpenAI project key as `OPENAI_API_KEY` for Claude Code. Remove conflicting service URLs. The launcher uses this key for OpenAI search in the Codex replacement arms unless you select `MOLI_SEARCH_PROVIDER=moli`. Set `MOLI_BINARY` if Moli is outside PATH.
+
+```sh
+./pages.sh 1 results/smoke
+CLAUDE_JOBS=30 CODEX_JOBS=28 CHILD_JOBS=8 ./pages.sh 811 results/pages
+```
+
+The full run makes 4,866 measurements and can consume over 100 million tokens. Reduce concurrency to suit your quota. To resume, keep the versions, directory and question limit unchanged. For the [published comparison](https://yours.lexmount.cn/artifact-site/s/Z6SAFdm1cU9t), download `pages.zip` and run the second command below. Neither replay launches a model.
+
+```sh
+OFFLINE=1 ./pages.sh 811 results/pages
+uv run page_report.py --bundle ~/Downloads/pages.zip --out results/review
+```
+
+Open `report.html` for six results overall and by category. The subdirectories contain per-question verdicts, tool actions and raw answers. The process and child runs use the same assigned-URL prompt. Process runs use ephemeral Codex homes and include startup time. Child runs use a fresh thread per question and list the parent’s tokens separately. Both Codex modes offer search and disable the shell. Claude Code uses its own page-only prompt. Each parent delegates once to the built-in web-fetch agent, which can use only WebFetch. Credit requires returned page content and, for Moli, a successful backend receipt. Compare replacements within each pair.
+
+## Run only the Codex pair you need
+
+For processes, use the same options as the full comparison.
+
+```sh
+uv run run.py --client codex --codex-control page --out results/process --limit 811 --jobs 28
+uv run page_runs.py --client codex --raw results/process/page --out results/audited
+```
+
+For children, use the commands below. For OpenAI search, set `MOLI_OPENAI_API_KEY` to an official project key. To use Moli with DuckDuckGo instead, export `MOLI_SEARCH_PROVIDER=moli` before launching the benchmark. Opening a URL and finding text do not require a search key. Start with one question. The full run uses a separate directory.
+
+```sh
+uv run children.py --url-only --out results/page-smoke
+uv run children.py --url-only --limit 811 --jobs 8 --out results/page
+```
+
+Each side gets the same URL, question, schema and instructions. Open only that URL, repeat reads or find text within the page as needed, and return null if the answer is unavailable. Shell access is disabled. The native side keeps live web access. The Moli side uses the installer's MCP server with one `web` tool for open, find and search. Search remains available to test whether the model follows the instruction.
+
+The scorer records two outcomes. `matched` checks the submitted JSON against the pinned answers. `ok` also requires a positive line count from the native reader or nonempty page text from Moli. The native trace exposes line counts rather than the full text. Neither signal proves that every field appears on the page. Automatic redirects inside a read are allowed. An explicit request for another URL, a search, a command, an unknown action, or a native find before the page was opened disqualifies that answer. A Moli find reads the URL itself. A native find without a URL is accepted only after opening the assigned page. Each question stays in the denominator on both sides. Only incomplete dispatches are retried.
+
+To replay raw receipts or independently rescore the portable archive, run either command below. The archive contains prompts by reference to the pinned tasks, tool evidence, answers and usage. Keep the full session logs private.
+
+```sh
+uv run children.py --url-only --offline --limit 811 --out results/page
+uv run url_only.py --bundle results/page/url-only.zip --out results/replay
+```
+
+Read `url-summary.csv` for overall and category results, `url-cases.csv` for individual decisions, and `url-pairs.json` for answers and ordered actions. `url-dispatch.json` lists parent tokens separately. Use a fresh directory when changing modes, prompts or population size. A live rerun can differ as pages and models change.
+
+## Historical comparison with unrestricted research
 
 Use macOS or Linux with Python 3.11+, uv, Node.js 18+, Moli, Claude Code and Codex on PATH. We tested Node.js 24.2.0, Moli 1.1.36, Claude Code 2.1.357 and Codex 0.172.0. Set `MOLI_BINARY` to an absolute path if needed. The reference machine lacked `pdftotext`.
 
@@ -25,11 +72,11 @@ CLAUDE_JOBS=30 CODEX_JOBS=12 CHILD_JOBS=5 ./six.sh 811 results/full
 
 | Pair | Execution | Built-in | Replacement |
 | --- | --- | --- | --- |
-| Codex process | One process per question, shell off | Live web | Moli and OpenAI search bridge |
-| Codex child | Astra dispatcher, fresh Luna child, shell on | Live web | Moli and OpenAI search bridge |
+| Codex process | One process per question, shell off | Live web | Moli web tool |
+| Codex child | Astra dispatcher, fresh Luna child, shell on | Live web | Moli web tool |
 | Claude Code | Built-in web-fetch agent, Luna in both roles | WebFetch | WebFetch with Moli MCP override |
 
-Compare readers within each pair. The child prompt is Webstone’s natural JSON template. A child can choose curl even with Moli enabled. A zero-read answer stays in the denominator.
+The published six-method run used [the earlier search bridge](https://github.com/lexmount/lexmount-examples/tree/994bf01/moli-web-fetch) in both Codex replacement arms. Fresh runs use the single tool. Compare readers within each pair. The child prompt is Webstone’s natural JSON template. A child can choose curl even with Moli enabled. A zero-read answer stays in the denominator.
 
 ## Add the two child methods to a four-method run
 
@@ -43,7 +90,7 @@ uv run report.py --out results/full
 
 Each worker reuses a private Codex App Server and dispatcher for up to three batches of four cases, then releases their history. Jobs apply per reader. Each task gets a fresh child with `fork_turns="none"`, GPT-6 Luna and low effort. The parent uses GPT-6.3 Astra with low effort. It can only spawn and wait. The controller matches the spawn call ID to the native thread and reads the child's final answer. The CLI may store the forwarded message in an opaque envelope, preventing byte-for-byte checks. Children share the temporary working tree within a worker.
 
-Child time runs from turn start to completion. Child tokens include cached input once and inner search usage. Dispatcher usage is the difference between successive cumulative parent receipts, reported separately. A failed dispatch retries the unfinished batch up to twice with a new parent. Retries without a complete receipt are excluded from recorded totals. Keep raw events private.
+Child time runs from turn start to completion. Child tokens include cached input once and any historical inner search usage. Dispatcher usage is the difference between successive cumulative parent receipts, reported separately. A failed dispatch retries the unfinished batch up to twice with a new parent. Retries without a complete receipt are excluded from recorded totals. Keep raw events private.
 
 ## Rebuild the tables without model access
 
@@ -85,9 +132,9 @@ Each client writes a version manifest, private raw events and a paired JSON file
 ## What is held constant
 
 - The runner downloads [LexBench Web Extract](https://huggingface.co/datasets/Lexmount/LexBench-Web-Extract) at revision `fef78a39` and the [Webstone evaluator](https://github.com/lexmount/webstone/blob/626c4aaf70823fac3b8db8f6a5c0b8556d7e1c4c/src/harness/web_extract/query_contract.py). Both SHA-256 hashes are verified before use. Task order is the hash of each page and question ID pair. Only the URL, question, schema and answer instructions go to the client. The two arms alternate which runs first.
-- Codex gets a fresh, ephemeral process per question with GPT-6 Luna, low effort, no shell and no web call limit. The control uses live built-in web tools. The other arm uses the local MCP server. Its search bridge uses the installed CLI's default model with user config ignored. Record that model separately when comparing CLI versions. A model that answers without opening the page retains a read count of zero.
+- Codex gets a fresh, ephemeral process per question with GPT-6 Luna, low effort, no shell and no web call limit. The control uses live built-in web tools. The other arm uses the local MCP server. The search provider is selected when the client starts. A model that answers without opening the page retains a read count of zero.
 - Claude Code uses its built-in `web-fetch` agent in **both** arms. `CLAUDE_CODE_WEB_FETCH_AGENT=1` enables that path. Only the replacement arm receives `CLAUDE_CODE_WEBFETCH_MCP_TOOL` and the matching MCP registration. A valid run requires one distinct built-in agent, a WebFetch call and, in the replacement arm, a matching Moli tool log. The parent submits the final JSON.
-- Seconds measure the whole client process. Claude's child duration and parent tokens are subsets of the totals. Codex input already includes cached tokens. Inner searches add their reported tokens once, including failed searches with usage. Do not add their duration to the elapsed time.
+- Seconds measure the whole client process. Claude's child duration and parent tokens are subsets of the totals. Codex input already includes cached tokens. For historical runs only, replay adds reported inner search tokens once. Do not add their duration to the elapsed time.
 - Live pages, regional content, provider defaults, cache hits and model answers can change. Offline replay reproduces the recorded answers and scores. A fresh run tests current behavior.
 
 Run the receipt and isolation tests with `python3 -m unittest discover -s .`.

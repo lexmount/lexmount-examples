@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // MCP server (stdio, no dependencies): reads web pages with a local Moli browser.
 //   --tools fetch          Claude Code: WebFetch calls it for the page and keeps its own paging.
-//   --tools fetch,search   Codex: replaces the built-in web tool, so it also pages and searches.
+//   --tools web   Codex: replaces the built-in web tool, so it also pages and searches.
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,21 +11,24 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MOLI = process.env.MOLI_BINARY || 'moli';
+const SEARCH = process.env.MOLI_SEARCH_PROVIDER || 'openai';
+const searchKey = process.env.MOLI_OPENAI_API_KEY;
 const PAGE_CHARS = 20000;
 const CACHE_MS = 15 * 60 * 1000;
 const CHALLENGE = /making sure you.{0,3}re not a bot|正在确认你是不是机器人|verifying visitor request|just a moment\.\.\.|checking your browser|verify you are human|complete the following challenge/i;
 
-function run(command, args, timeoutMs, input, cwd) {
+function run(command, args, timeoutMs) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const env = { ...process.env };
+    delete env.MOLI_OPENAI_API_KEY;
+    delete env.OPENAI_API_KEY;
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const out = [], err = [];
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
     child.stdout.on('data', (d) => out.push(d));
     child.stderr.on('data', (d) => err.push(d));
-    child.stdin.on('error', () => {});
     child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, out: Buffer.alloc(0), err: e.code === 'ENOENT' ? `${command} is not installed` : String(e) }); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? -1, out: Buffer.concat(out), err: Buffer.concat(err).toString() }); });
-    child.stdin.end(input);
   });
 }
 
@@ -103,51 +107,78 @@ export function part(text, { offset = 0, find }) {
   return `[characters ${start}-${end} of ${text.length}.${more} Links starting with / belong to the page's site.]\n\n${body}`;
 }
 
-// Read the native search events, never the model's summary.
-export function searchResults(events) {
-  const last = events.at(-1);
-  if (last?.type !== 'turn.completed' || !last.usage) throw new Error('Codex search did not complete.');
-  const calls = events.filter(e => e.type === 'item.completed' && e.item.type === 'web_search');
-  if (calls.length !== 1 || calls[0].item.action?.type !== 'search')
-    throw new Error('Expected one native search without opening pages.');
-  const hits = (calls[0].item.results || []).filter(r => /^https?:\/\//i.test(r.url)).slice(0, 8);
-  if (!hits.length) throw new Error('No web links returned by Codex search.');
-  const tokens = last.usage.input_tokens + last.usage.output_tokens;
-  const text = hits.map((r, i) => `${i + 1}. ${r.title || r.domain}\n   ${r.url}\n   ${r.snippet || ''}`).join('\n');
-  return { tokens, text };
+// Moli's keyword search recipe reads public result pages directly.
+function results(markdown) {
+  const hits = new Map();
+  for (const block of markdown.split(/^## /m).slice(1)) {
+    const match = block.match(/^\[(.+)\]\((https?:\/\/[^\s]+)\)/);
+    if (!match) continue;
+    try {
+      const link = new URL(match[2].replaceAll('&amp;', '&'));
+      const target = link.hostname === 'duckduckgo.com' ? new URL(link.searchParams.get('uddg')) : link;
+      if (!/^https?:$/.test(target.protocol) || target.username || target.password) continue;
+      const snippet = block.match(/^\[([^!\n].*?)\]\(https?:\/\//gm)?.at(-1)?.split('](')[0].slice(1, 501);
+      hits.set(target.href, [match[1], target.href, snippet].filter(Boolean).join('\n'));
+      if (hits.size === 8) break;
+    } catch { /* Ignore malformed links. */ }
+  }
+  if (!hits.size) throw new Error('No readable DuckDuckGo results. The engine may be blocked or have no matches.');
+  return [...hits.values()].join('\n\n');
 }
 
-export async function search(query) {
-  if (!query.trim()) throw new Error('The search query is empty.');
-  const dir = mkdtempSync(join(tmpdir(), 'moli-search-'));
-  try {
-    const prompt = 'Run exactly one web search for the literal query in the JSON string below. Do not open or follow any result or URL. Reply only OK. Query: ' + JSON.stringify(query);
-    const r = await run('codex', ['exec', '--ignore-user-config', '--json', '--ephemeral', '--skip-git-repo-check',
-      '-s', 'read-only', '--disable', 'shell_tool', '-c', 'web_search="live"', '-c', 'model_reasoning_effort="low"', '-'], 45000, prompt, dir);
-    if (r.code !== 0) throw new Error('Native search failed. Check codex login status and account limits.');
-    const events = r.out.toString().trim().split('\n').map(line => JSON.parse(line));
-    try { return searchResults(events); }
-    catch (error) {
-      const usage = events.at(-1)?.usage;
-      if (usage) error.tokens = usage.input_tokens + usage.output_tokens;
-      throw error;
-    }
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+// Match the standalone search transport in Codex 0.172.0. This alpha endpoint
+// expects a model identifier even when only search commands are submitted.
+export async function searchOpenAI(query, key) {
+  if (!key?.startsWith('sk-proj-'))
+    throw new Error('Set MOLI_OPENAI_API_KEY to an OpenAI project key or set MOLI_SEARCH_PROVIDER=moli.');
+  const response = await fetch('https://api.openai.com/v1/alpha/search', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: randomUUID(), model: 'gpt-6-luna', commands: { search_query: [{ q: query }] },
+      settings: { external_web_access: true }, max_output_tokens: 1800,
+    }),
+  });
+  if (!response.ok) throw new Error('OpenAI search returned HTTP ' + response.status);
+  const { output } = await response.json();
+  if (typeof output !== 'string' || !output.trim()) throw new Error('OpenAI returned no search results.');
+  // Native citation IDs do not resolve outside Codex's hosted result store.
+  return output.replace(/\uE200cite\uE202[^\uE201]*\uE201/g, '').trim();
 }
+
+async function web(a) {
+  if (a.action === 'search') {
+    if (typeof a.query !== 'string' || !a.query.trim() || a.url || a.find || a.offset != null)
+      throw new Error('Search requires a query only.');
+    if (SEARCH === 'openai') return searchOpenAI(a.query.trim(), searchKey);
+    if (SEARCH !== 'moli') throw new Error('Set MOLI_SEARCH_PROVIDER to openai or moli.');
+    const url = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(a.query.trim());
+    const r = await moliMarkdown(url, 'done', 15000);
+    if (r.code !== 0) throw new Error(reason(r));
+    return results(r.out.toString());
+  }
+  if (!['open','find'].includes(a.action) || typeof a.url !== 'string' || a.query != null ||
+      (a.action === 'find' ? typeof a.find !== 'string' || !a.find.trim() : a.find != null))
+    throw new Error('Use open with a URL, or find with a URL and the text to locate.');
+  return part(await readPage(a.url), a);
+}
+
 const readOnly = { readOnlyHint: true, openWorldHint: true };
-function toolList(withSearch) {
+function toolList(codex) {
   const url = { type: 'string', description: 'Full http(s) address of the page' };
-  if (!withSearch) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
+  if (!codex) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
     inputSchema: { type: 'object', properties: { url }, required: ['url'] }, annotations: readOnly, _meta: { 'anthropic/maxResultSizeChars': 500000 } }];
-  return [
-    { name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page, including content loaded by JavaScript. Returns Markdown in parts; use offset to continue or find to jump to a phrase. Use this for any URL instead of curl.',
-      inputSchema: { type: 'object', properties: { url, offset: { type: 'integer', description: 'Character to start from' }, find: { type: 'string', description: 'Jump to this text' } }, required: ['url'] }, annotations: readOnly },
-    { name: 'web_search', title: 'OpenAI Search via Codex', description: 'Search the web. Returns titles, addresses and snippets; read a result with web_fetch.',
-      inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, annotations: readOnly }];
+  return [{ name: 'web', title: 'Moli Web', description: 'Open a supplied URL directly, find text within a URL, or search the web by keyword. No search is needed for a supplied page. Use offset to continue a long page.',
+    inputSchema: { type: 'object', properties: {
+      action: { type: 'string', enum: ['open', 'find', 'search'] }, url,
+      find: { type: 'string', description: 'Text to locate on the page (find only)' },
+      offset: { type: 'integer', minimum: 0, description: 'Character offset for open or find' },
+      query: { type: 'string', description: 'Keywords for search only' },
+    }, required: ['action'], additionalProperties: false }, annotations: readOnly }];
 }
 
 async function main() {
-  const withSearch = (process.argv[process.argv.indexOf('--tools') + 1] || '').includes('search');
+  const codex = process.argv[process.argv.indexOf('--tools') + 1] === 'web';
   const send = (m) => process.stdout.write(JSON.stringify(m) + '\n');
   for await (const line of createInterface({ input: process.stdin })) {
     let m; try { m = JSON.parse(line); } catch { continue; }
@@ -155,21 +186,23 @@ async function main() {
     const ok = (result) => send({ jsonrpc: '2.0', id: m.id, result });
     if (m.method === 'initialize') ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'moli', version: '0.1.0' } });
     else if (m.method === 'ping') ok({});
-    else if (m.method === 'tools/list') ok({ tools: toolList(withSearch) });
+    else if (m.method === 'tools/list') ok({ tools: toolList(codex) });
     else if (m.method === 'tools/call') (async () => {
-      const a = m.params?.arguments || {}, started = Date.now(); let text, tokens, isError = false;
+      const a = m.params?.arguments || {}, started = Date.now(); let text, isError = false;
+      const provider = codex && a.action === 'search'
+        ? (SEARCH === 'openai' ? 'OpenAI Web Search' : SEARCH === 'moli' ? 'Moli Web Search' : 'Web Search')
+        : 'Moli Web Fetch';
       try {
-        if (m.params.name === 'web_search' && withSearch) ({ text, tokens } = await search(String(a.query || '')));
-        else if (m.params.name === 'web_fetch') { const page = await readPage(String(a.url || '')); text = withSearch ? part(page, a) : page; }
+        if (codex && m.params.name === 'web') text = await web(a);
+        else if (!codex && m.params.name === 'web_fetch') text = await readPage(String(a.url || ''));
         else throw new Error(`Unknown tool: ${m.params.name}`);
-      } catch (e) { isError = true; tokens = e.tokens; text = `${m.params.name === 'web_search' ? 'Codex search' : 'Moli fetch'} failed: ${e.message}`; }
-      const provider = m.params.name === 'web_search' ? 'OpenAI Search via Codex' : 'Moli Web Fetch';
-      const status = { provider, ok: !isError, ms: Date.now() - started, tokens };
+      } catch (e) { isError = true; text = `${provider} failed: ${e.message}`; }
+      const status = { provider, ok: !isError, ms: Date.now() - started };
       if (process.env.MOLI_WEB_STATUS) {
         try { writeFileSync(process.env.MOLI_WEB_STATUS, JSON.stringify({ ...status, at: new Date().toISOString() }) + '\n', { mode: 0o600 }); }
         catch { /* status is optional */ }
       }
-      if (process.env.MOLI_WEB_LOG) appendFileSync(process.env.MOLI_WEB_LOG, JSON.stringify({ tool: m.params.name, tokens, input: a, ok: !isError, ms: Date.now() - started, chars: text.length, ...(isError ? { error: text } : {}) }) + '\n');
+      if (process.env.MOLI_WEB_LOG) appendFileSync(process.env.MOLI_WEB_LOG, JSON.stringify({ tool: m.params.name, input: a, ok: !isError, ms: Date.now() - started, chars: text.length, ...(isError ? { error: text } : {}) }) + '\n');
       ok({ content: [{ type: 'text', text }], isError, _meta: status });
     })();
     else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } });
