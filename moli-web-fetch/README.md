@@ -38,3 +38,7 @@ The model chooses when to call tools. Check the trace if it answers from memory.
 ```sh
 node --test test/*.mjs
 ```
+
+## Reproduce the benchmark
+
+The [Web Extract runner](benchmark/) compares native and Moli reads on both CLIs. It includes a one-question smoke test, an optional local OpenAI adapter for Claude Code, and offline scoring. You can run it without installing the shell integration.

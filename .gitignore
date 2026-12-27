@@ -1,2 +1,4 @@
 .DS_Store
 node_modules/
+__pycache__/
+moli-web-fetch/benchmark/results/
