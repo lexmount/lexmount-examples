@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {
+  mkdtempSync,
   realpathSync,
   accessSync,
   constants,
@@ -18,7 +19,7 @@ import {
 } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -73,7 +74,11 @@ function save(f, s) {
   if (existsSync(f) && lstatSync(f).isSymbolicLink()) f = realpathSync(f);
   const tmp = f + '.moli-' + randomUUID();
   writeFileSync(tmp, s, { mode: 0o600 });
-  renameSync(tmp, f);
+  try {
+    renameSync(tmp, f);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
 }
 const rcs = project
   ? []
@@ -117,8 +122,10 @@ function claudeOn(moli, settings) {
     wrapper,
     `#!/bin/sh
 set -eu
-binary=${quote(has('claude'))}
-case "\${1:-}" in /*/claude) binary=$1; shift ;; esac
+case "\${1:-}" in
+  /*/claude) binary=$1; shift ;;
+  *) binary=$(${quote(node)} ${quote(join(DIR, 'setup.mjs'))} resolve-claude) ;;
+esac
 export CLAUDE_CODE_WEBFETCH_MCP_TOOL='{"server":"moli","tool":"web_fetch"}'
 exec "$binary" ${quote('--mcp-config=' + mcp)} "$@"
 `,
@@ -182,6 +189,7 @@ function codexOff() {
   if (!existsSync(state)) return;
   if (!restored && JSON.parse(read(state)).created) rmSync(config);
   else save(config, restored);
+  rmSync(state);
 }
 function codexOn(moli) {
   if (project) {
@@ -217,6 +225,7 @@ env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)} }
 env_vars = ["MOLI_SEARCH_PROVIDER", "MOLI_OPENAI_API_KEY"]
 omit_tools_from = ["deferred"]
 ${end}\n`;
+  const oldState = read(state);
   save(
     state,
     q({
@@ -227,7 +236,13 @@ ${end}\n`;
     }),
   );
   const next = body + (body.endsWith('\n') ? '' : '\n') + server;
-  save(config, raw.includes('\r\n') ? next.replaceAll('\n', '\r\n') : next);
+  try {
+    save(config, raw.includes('\r\n') ? next.replaceAll('\n', '\r\n') : next);
+  } catch (error) {
+    if (oldState) save(state, oldState);
+    else rmSync(state, { force: true });
+    throw error;
+  }
 }
 const manifest = join(DIR, 'install.json');
 const previous = JSON.parse(read(manifest) || '{}');
@@ -317,6 +332,10 @@ function verify(client) {
   console.log(client, 'Moli Web Fetch OK', receipt.at, receipt.ms + ' ms', id);
 }
 function uninstall() {
+  const editorActive = !project && read(editor).includes(q(wrapper));
+  const clean = editorActive ? cleanEditor(read(editor)) : '';
+  if (clean.includes(q(wrapper)))
+    throw Error('Remove the modified ' + setting + ' in ' + editor + ' before retrying.');
   codexOff();
   for (const f of rcs)
     if (read(f).includes(begin)) {
@@ -324,10 +343,7 @@ function uninstall() {
       if (!text && previous.created?.includes(f)) rmSync(f);
       else writeFileSync(f, text);
     }
-  if (!project && read(editor).includes(q(wrapper))) {
-    const clean = cleanEditor(read(editor));
-    if (clean.includes(q(wrapper)))
-      throw Error('Remove the modified ' + setting + ' in ' + editor + ' before retrying.');
+  if (editorActive) {
     if (previous.created?.includes(editor) && clean === '{}') rmSync(editor);
     else save(editor, clean);
   }
@@ -366,26 +382,39 @@ async function install(client) {
   const settings = !project && cc && existsSync(dirname(editor)) ? editorText() : null;
   const created = previous.created || (cc ? [...rcs, editor].filter((f) => !existsSync(f)) : undefined);
   let moli = process.env.MOLI_BINARY || has('moli') || [join(HOME, '.local/bin/moli'), managed].find(existsSync);
-  if (!moli) {
+  const stage = !moli && project ? mkdtempSync(join(tmpdir(), 'moli-install-')) : null;
+  try {
+    if (!moli) {
+      const script = execFileSync('curl', [
+        '--proto',
+        '=https',
+        '--tlsv1.2',
+        '-fsSL',
+        'https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh',
+      ]);
+      execFileSync('/bin/sh', [], {
+        input: script,
+        env: { ...process.env, MOLI_INSTALL_DIR: stage || dirname(managed) },
+      });
+      moli = stage ? join(stage, 'moli') : managed;
+      previous.downloaded = true;
+      if (!stage) save(manifest, q(previous));
+    }
+    process.env.MOLI_BINARY = moli.includes('/') ? resolve(moli) : has(moli);
+    if (!process.env.MOLI_BINARY) throw Error('MOLI_BINARY was not found on PATH.');
+    const { readPage } = await import('./server.mjs');
+    await readPage('https://example.com/');
     mkdirSync(DIR, { recursive: true });
-    const script = execFileSync('curl', [
-      '--proto',
-      '=https',
-      '--tlsv1.2',
-      '-fsSL',
-      'https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh',
-    ]);
-    execFileSync('/bin/sh', [], { input: script, env: { ...process.env, MOLI_INSTALL_DIR: dirname(managed) } });
-    moli = managed;
-    previous.downloaded = true;
-    save(manifest, q(previous));
+    if (stage) {
+      mkdirSync(dirname(managed), { recursive: true });
+      copyFileSync(moli, managed);
+      process.env.MOLI_BINARY = managed;
+    }
+  } finally {
+    if (stage) rmSync(stage, { force: true, recursive: true });
   }
-  process.env.MOLI_BINARY = moli.includes('/') ? resolve(moli) : has(moli);
-  if (!process.env.MOLI_BINARY) throw Error('MOLI_BINARY was not found on PATH.');
-  const { readPage } = await import('./server.mjs');
-  await readPage('https://example.com/');
-  mkdirSync(DIR, { recursive: true });
-  if (HERE !== DIR) for (const f of ['server.mjs', 'setup.mjs']) copyFileSync(join(HERE, f), join(DIR, f));
+  if (HERE !== realpathSync(DIR))
+    for (const f of ['server.mjs', 'setup.mjs']) copyFileSync(join(HERE, f), join(DIR, f));
   if (project && !existsSync(join(DIR, '.gitignore'))) save(join(DIR, '.gitignore'), '*\n');
   save(
     manifest,
@@ -411,7 +440,11 @@ async function install(client) {
     console.log('Search needs MOLI_OPENAI_API_KEY or MOLI_SEARCH_PROVIDER=moli. Reading URLs needs neither.');
 }
 const [arg, value, ...extra] = args;
-if (action === 'status' || action === 'logs') show(action === 'logs');
+if (action === 'resolve-claude') {
+  const binary = has('claude');
+  if (!binary) throw Error('Claude Code not found on PATH.');
+  console.log(binary);
+} else if (action === 'status' || action === 'logs') show(action === 'logs');
 else if (action === 'verify' && ['claude', 'codex'].includes(arg)) verify(arg);
 else if ((previous.codex && previous.codex !== config) || (previous.editor && previous.editor !== editor))
   throw Error('Restore the original CODEX_HOME and XDG_CONFIG_HOME before changing the installation.');

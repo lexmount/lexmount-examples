@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, existsSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  symlinkSync,
+  mkdtempSync,
+  mkdirSync,
+  existsSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -208,4 +217,92 @@ test('broken configuration markers stop both reinstall and removal before files 
       assert.equal(readFileSync(server, 'utf8'), original);
     }
   }
+});
+test('failed config writes preserve prior state for both install and upgrade', (t) => {
+  const { home, run, config } = fixture(t);
+  const dir = join(home, '.codex'),
+    state = join(home, '.moli-web/codex-previous.json');
+  mkdirSync(dir);
+  for (const attempt of [0, 1]) {
+    const old = attempt ? readFileSync(state, 'utf8') : null;
+    chmodSync(dir, 0o500);
+    try {
+      assert.notEqual(run('install', '--client', 'codex').status, 0);
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+    assert.equal(existsSync(state) ? readFileSync(state, 'utf8') : null, old);
+    assert.equal(run('install', '--client', 'codex').status, 0);
+  }
+  assert.equal(run('uninstall').status, 0);
+  assert.ok(!existsSync(config));
+});
+test('editor conflicts leave Codex working until uninstall can be retried', (t) => {
+  const { settings, config, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const vs = readFileSync(settings, 'utf8'),
+    cx = readFileSync(config, 'utf8');
+  writeFileSync(settings, vs.replace('// >>>', '  // >>>'));
+  assert.notEqual(run('uninstall').status, 0);
+  assert.equal(readFileSync(config, 'utf8'), cx);
+  writeFileSync(settings, vs);
+  assert.equal(run('uninstall').status, 0);
+});
+test('a version manager can move Claude after installation', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'claude').status, 0);
+  const dir = join(home, 'v2');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'claude'), '#!/bin/sh\necho new-cli\n', { mode: 0o755 });
+  rmSync(join(home, 'claude'));
+  const call = spawnSync(join(home, '.moli-web/claude-wrapper'), ['-p', 'hi'], {
+    env: { HOME: home, PATH: dir + ':' + process.env.PATH },
+  });
+  assert.equal(call.stdout.toString().trim(), 'new-cli');
+});
+test('project installation can retry after an interrupted download', (t) => {
+  const { home } = fixture(t),
+    cwd = join(home, 'work');
+  mkdirSync(cwd);
+  rmSync(join(home, 'moli'));
+  writeFileSync(join(home, 'curl'), '#!/bin/sh\nexit 22\n', { mode: 0o755 });
+  const go = () =>
+    spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install', '--scope', 'project'],
+      { cwd, env: { HOME: home, PATH: home + ':/usr/bin:/bin' } },
+    );
+  assert.notEqual(go().status, 0);
+  assert.ok(!existsSync(join(cwd, '.moli-web')));
+  writeFileSync(join(home, 'moli'), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
+  assert.equal(go().status, 0);
+});
+test('manager reinstalls with a symlinked home', (t) => {
+  const { home } = fixture(t),
+    alias = join(home, 'alias');
+  symlinkSync(home, alias);
+  const env = { HOME: alias, PATH: home + ':' + process.env.PATH };
+  for (const file of [
+    fileURLToPath(new URL('../setup.mjs', import.meta.url)),
+    join(alias, '.moli-web/setup.mjs'),
+  ]) {
+    const r = spawnSync(process.execPath, [file, 'install', '--client', 'codex'], { env });
+    assert.equal(r.status, 0, r.stderr.toString());
+  }
+});
+test('verify accepts a matching fresh call from the configured client', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  writeFileSync(
+    join(home, 'codex'),
+    `#!/bin/sh
+for prompt do :; done
+url=$(printf '%s' "$prompt" | grep -o 'https://example.com/?moli_check=[a-f0-9-]*')
+export MOLI_BINARY="$HOME/moli" MOLI_WEB_STATUS="$HOME/.moli-web/codex-last.json"
+printf '{"id":1,"method":"tools/call","params":{"name":"web","arguments":{"action":"open","url":"%s"}}}\\n' "$url" | "${process.execPath}" "$HOME/.moli-web/server.mjs" --tools web
+`,
+  );
+  const check = run('verify', 'codex');
+  assert.equal(check.status, 0, check.stderr);
+  assert.match(check.stdout, /Moli Web Fetch OK/);
 });
