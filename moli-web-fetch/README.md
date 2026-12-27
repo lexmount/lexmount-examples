@@ -18,16 +18,18 @@ To restore the built-in tools, run `node ~/.moli-web/setup.mjs uninstall` and op
 
 ## What changed in Web Extract?
 
-Each arm answered the same 811 questions using GPT-6 Luna. Times include client startup. Tokens include cached input once and any extra Codex search calls.
+Each arm answered the same 811 questions using GPT-6 Luna. Process timings include client startup. The Codex child rows count the child turn alone. Tokens include cached input once and any extra Codex search calls.
 
 | Client | Reader | Correct | Tokens per question (mean / P50 / P95) | Seconds per question (mean / P50 / P95) |
 | --- | --- | ---: | ---: | ---: |
-| Codex | Built-in | 462 / 811 (57.0%) | 71,471 / 49,524 / 156,786 | 15.03 / 13.31 / 25.01 |
-| Codex | Moli | 623 / 811 (76.8%) | 55,374 / 42,466 / 123,073 | 18.18 / 14.72 / 34.66 |
+| Codex process | Built-in | 462 / 811 (57.0%) | 71,471 / 49,524 / 156,786 | 15.03 / 13.31 / 25.01 |
+| Codex process | Moli | 623 / 811 (76.8%) | 55,374 / 42,466 / 123,073 | 18.18 / 14.72 / 34.66 |
+| Codex child | Built-in | 555 / 811 (68.4%) | 65,061 / 43,830 / 176,527 | 13.94 / 10.55 / 33.26 |
+| Codex child | Moli | 633 / 811 (78.1%) | 42,084 / 26,544 / 129,556 | 15.91 / 10.99 / 41.53 |
 | Claude Code | Built-in | 406 / 811 (50.1%) | 23,149 / 16,132 / 48,791 | 8.99 / 7.93 / 16.41 |
 | Claude Code | Moli | 608 / 811 (75.0%) | 20,077 / 15,928 / 46,262 | 12.05 / 10.47 / 23.66 |
 
-Moli gained the most on dynamic and access-restricted sites. Both Codex arms had shell access disabled to measure the web tools. In a separate check with shell access and Webstone’s natural JSON prompt, both Codex setups scored 40/50 on the first 50 questions in hash order. Codex ran commands on eight questions with the built-in reader and one with Moli. The full benchmark measures web tools under stricter conditions. Both Claude Code arms used the built-in web-fetch agent. These are saved results for Moli 1.1.36.
+Moli gained the most on dynamic and access-restricted sites. Both Codex process arms had shell access disabled to measure the web tools. With networked commands and the Webstone prompt, Codex children passed 555 questions with the built-in reader and 633 with Moli. Each question used a fresh Luna child. The GPT-6.3 Astra dispatcher consumed an additional 25,966,844 and 22,352,274 tokens respectively. Both Claude Code arms used the built-in web-fetch agent. These are saved results for Moli 1.1.36.
 
 To distribute a standalone installer without repository access, run `node bundle.mjs > moli-web-fetch.sh` and share that file.
 
@@ -54,4 +56,4 @@ node --test test/*.mjs
 
 ## Reproduce the benchmark
 
-The [Web Extract runner](benchmark/) compares native and Moli reads on both CLIs. It includes a one-question smoke test, an optional local OpenAI adapter for Claude Code, and offline scoring. You can run it without installing the shell integration.
+The [Web Extract runner](benchmark/) compares six methods overall and across eight categories. It includes a one-question smoke test, an optional local OpenAI adapter for Claude Code, and offline scoring. You can run it without installing the shell integration.

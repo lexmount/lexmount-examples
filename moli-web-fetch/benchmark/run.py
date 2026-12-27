@@ -81,6 +81,14 @@ def codex_task(url, q, natural):
             f"\nURL: {url}\nQuery: {q['query']}\nSchema: {schema}")
 
 
+def private_codex_home(home):
+    """Only seed CLI authentication. Never persist benchmark history in the user's profile."""
+    home.mkdir(mode=0o700)
+    auth = Path(os.environ.get("CODEX_HOME", Path.home()/".codex"))/"auth.json"
+    if auth.is_file():
+        shutil.copyfile(auth, home/"auth.json")
+
+
 def command(client, arm, binary, log, control=None):
     env = dict(os.environ)
     for name in ("CLAUDE_CODE_WEBFETCH_MCP_TOOL", "CLAUDE_CODE_WEB_FETCH_AGENT", "MOLI_WEB_LOG",
@@ -188,9 +196,15 @@ def execute(out, client, arm, task, binary, timeout, control):
         if row["k"] != list(key):
             raise ValueError("Wrong cached question")
     else:
-        with tempfile.TemporaryDirectory() as cwd:
-            log = Path(cwd) / "calls.jsonl"
+        with tempfile.TemporaryDirectory() as temp:
+            cwd = Path(temp)/"work"
+            cwd.mkdir()
+            log = Path(temp)/"calls.jsonl"
             cmd, env = command(client, arm, binary, log, control)
+            if client == "codex":
+                home = Path(temp)/"codex"
+                private_codex_home(home)
+                env["CODEX_HOME"] = str(home)
             question = codex_task(url, q, control in ("prompt", "both"))
             start = time.monotonic()
             p = subprocess.run(cmd + [question], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
