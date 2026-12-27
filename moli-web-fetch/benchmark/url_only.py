@@ -140,7 +140,8 @@ def audit(url, arm, actions, client="codex"):
         if action["url"] != url:
             return "other_url"
         opened = True
-        body |= action["lines" if arm == "native" else "chars"] > 0
+        if not action.get("warning"):
+            body |= action["lines" if arm == "native" else "chars"] > 0
     if client == "claude" and not backend:
         return "no_body"
     return "read" if body else "no_body" if opened else "no_read"

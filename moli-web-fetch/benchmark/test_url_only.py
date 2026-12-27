@@ -76,6 +76,13 @@ class URLOnly(unittest.TestCase):
         self.assertEqual(evidence[-1]["warning"], "Internal Error")
         self.assertEqual(audit(URL, "native", evidence), "unverified")
 
+    def test_interstitial_with_lines_cannot_supply_the_answer(self):
+        for title in ("Internal Error", "Bot interception checkpoint", "Oh noes!"):
+            warning = dict(PAGE, results=[dict(PAGE["results"][0], title=title)])
+            self.assertEqual(self.check("native", [warning]), "no_body")
+            self.assertEqual(self.check("native", [warning, PAGE]), "read")
+            self.assertEqual(self.check("native", [PAGE, warning]), "read")
+
     def test_read_failure_does_not_count_as_evidence(self):
         for arm, first, failed in [
             (

@@ -146,9 +146,12 @@ export async function searchOpenAI(query, key) {
   return output.replace(/\uE200cite\uE202[^\uE201]*\uE201/g, '').trim();
 }
 
+const supplied = value => value !== undefined && value !== null;
+const searchLabels = new Map([['openai', 'OpenAI Web Search'], ['moli', 'Moli Web Search']]);
+
 async function web(a) {
   if (a.action === 'search') {
-    if (typeof a.query !== 'string' || !a.query.trim() || a.url || a.find || a.offset != null)
+    if (typeof a.query !== 'string' || !a.query.trim() || a.url || a.find || supplied(a.offset))
       throw new Error('Search requires a query only.');
     if (SEARCH === 'openai') return searchOpenAI(a.query.trim(), searchKey);
     if (SEARCH !== 'moli') throw new Error('Set MOLI_SEARCH_PROVIDER to openai or moli.');
@@ -157,8 +160,8 @@ async function web(a) {
     if (r.code !== 0) throw new Error(reason(r));
     return results(r.out.toString());
   }
-  if (!['open','find'].includes(a.action) || typeof a.url !== 'string' || a.query != null ||
-      (a.action === 'find' ? typeof a.find !== 'string' || !a.find.trim() : a.find != null))
+  if (!['open','find'].includes(a.action) || typeof a.url !== 'string' || supplied(a.query) ||
+      (a.action === 'find' ? typeof a.find !== 'string' || !a.find.trim() : supplied(a.find)))
     throw new Error('Use open with a URL, or find with a URL and the text to locate.');
   return part(await readPage(a.url), a);
 }
@@ -190,7 +193,7 @@ async function main() {
     else if (m.method === 'tools/call') (async () => {
       const a = m.params?.arguments || {}, started = Date.now(); let text, isError = false;
       const provider = codex && a.action === 'search'
-        ? (SEARCH === 'openai' ? 'OpenAI Web Search' : SEARCH === 'moli' ? 'Moli Web Search' : 'Web Search')
+        ? searchLabels.get(SEARCH) || 'Web Search'
         : 'Moli Web Fetch';
       try {
         if (codex && m.params.name === 'web') text = await web(a);
