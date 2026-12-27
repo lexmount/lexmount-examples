@@ -12,11 +12,11 @@ import { pathToFileURL } from 'node:url';
 const MOLI = process.env.MOLI_BINARY || 'moli';
 const PAGE_CHARS = 20000;
 const CACHE_MS = 15 * 60 * 1000;
-const CHALLENGE = /making sure you.{0,3}re not a bot|正在确认你是不是机器人|just a moment\.\.\.|checking your browser|verify you are human|complete the following challenge/i;
+const CHALLENGE = /making sure you.{0,3}re not a bot|正在确认你是不是机器人|verifying visitor request|just a moment\.\.\.|checking your browser|verify you are human|complete the following challenge/i;
 
-function run(command, args, timeoutMs, input) {
+function run(command, args, timeoutMs, input, cwd) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     const out = [], err = [];
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
     child.stdout.on('data', (d) => out.push(d));
@@ -40,7 +40,7 @@ export function compact(markdown, url) {
 }
 
 const visible = (md) => md.replace(/\]\([^)]*\)/g, ']').replace(/\s+/g, ' ').trim();
-export const incomplete = (md) => visible(md).length < 400 || (md.length < 6000 && CHALLENGE.test(md));
+export const incomplete = (md) => visible(md).length < 400 || (visible(md).length < 6000 && CHALLENGE.test(md));
 
 async function moliMarkdown(url, wait, timeoutMs) {
   return run(MOLI, ['fetch', '--dump', 'markdown', '--wait', wait, '--timeout-ms', String(timeoutMs),
@@ -83,7 +83,7 @@ export async function readPage(url) {
       if (visible(next).length > visible(text).length || (CHALLENGE.test(text) && next && !CHALLENGE.test(next))) { r = settled; text = next; }
     }
     if (!visible(text)) throw new Error(r.code === 0 ? 'The page has no readable text.' : reason(r));
-    if (text.length < 6000 && CHALLENGE.test(text)) throw new Error('The site returned a bot check instead of the page.');
+    if (visible(text).length < 6000 && CHALLENGE.test(text)) throw new Error('The site returned a bot check instead of the page.');
     if (r.code === 22) throw new Error(reason(r));
     text = compact(text, url);
   }
@@ -103,44 +103,46 @@ export function part(text, { offset = 0, find }) {
   return `[characters ${start}-${end} of ${text.length}.${more} Links starting with / belong to the page's site.]\n\n${body}`;
 }
 
-// Each engine's own result markup, read inside the page. "Unwrap" turns redirect links into the real address.
-const PICK = (row, link, title, text) => `(() => [...document.querySelectorAll(${JSON.stringify(row)})].map((r) => {
-  const a = r.querySelector(${JSON.stringify(link)}); if (!a) return null;
-  const clean = (n) => (n?.textContent || '').replace(/\\s+/g, ' ').trim();
-  return { url: a.href, title: clean(r.querySelector(${JSON.stringify(title)}) || a), snippet: clean(r.querySelector(${JSON.stringify(text)})) };
-}).filter(Boolean))()`;
-const ENGINES = [
-  ['DuckDuckGo', (q) => `https://html.duckduckgo.com/html/?q=${q}`, PICK('.result:not(.result--ad)', 'a.result__a', 'a.result__a', '.result__snippet')],
-  ['Brave', (q) => `https://search.brave.com/search?q=${q}`, PICK('.snippet[data-type="web"]', 'a[href^="http"]', '.title, .search-snippet-title', '.generic-snippet .content, .snippet-description, .generic-snippet')],
-  ['Yahoo', (q) => `https://search.yahoo.com/search?p=${q}`, PICK('#web .algo', '.compTitle a, h3 a', 'h3', '.compText')],
-];
-export function unwrap(address) {
-  const u = new URL(address);
-  const inner = u.searchParams.get('uddg') || u.pathname.match(/\/RU=([^/]+)/)?.[1];
-  return inner ? decodeURIComponent(inner) : u.href;
-}
-export async function search(query) {
-  if (!query.trim()) throw new Error('The search query is empty.');
-  const failures = [];
-  for (const [name, address, script] of ENGINES) {
-    const r = await run(MOLI, ['fetch', '--eval', script, '--timeout-ms', '10000', address(encodeURIComponent(query))], 13000);
-    let rows = [];
-    try { rows = JSON.parse(r.out.toString()).map((x) => ({ ...x, url: unwrap(x.url) })).slice(0, 8); } catch { /* reported below */ }
-    if (rows.length) return `Results from ${name}:\n\n` + rows.map((x, i) => `${i + 1}. ${x.title.slice(0, 160)}\n   ${x.url}\n   ${x.snippet.slice(0, 300)}`).join('\n');
-    failures.push(`${name}: ${r.code ? reason(r) : 'no results or a bot check'}`);
-  }
-  throw new Error(`No search engine answered (${failures.join('; ')}).`);
+// Read the native search events, never the model's summary.
+export function searchResults(events) {
+  const last = events.at(-1);
+  if (last?.type !== 'turn.completed' || !last.usage) throw new Error('Codex search did not complete.');
+  const calls = events.filter(e => e.type === 'item.completed' && e.item.type === 'web_search');
+  if (calls.length !== 1 || calls[0].item.action?.type !== 'search')
+    throw new Error('Expected one native search without opening pages.');
+  const hits = (calls[0].item.results || []).filter(r => /^https?:\/\//i.test(r.url)).slice(0, 8);
+  if (!hits.length) throw new Error('No web links returned by Codex search.');
+  const tokens = last.usage.input_tokens + last.usage.output_tokens;
+  const text = hits.map((r, i) => `${i + 1}. ${r.title || r.domain}\n   ${r.url}\n   ${r.snippet || ''}`).join('\n');
+  return { tokens, text };
 }
 
+export async function search(query) {
+  if (!query.trim()) throw new Error('The search query is empty.');
+  const dir = mkdtempSync(join(tmpdir(), 'moli-search-'));
+  try {
+    const prompt = 'Run exactly one web search for the literal query in the JSON string below. Do not open or follow any result or URL. Reply only OK. Query: ' + JSON.stringify(query);
+    const r = await run('codex', ['exec', '--ignore-user-config', '--json', '--ephemeral', '--skip-git-repo-check',
+      '-s', 'read-only', '--disable', 'shell_tool', '-c', 'web_search="live"', '-c', 'model_reasoning_effort="low"', '-'], 45000, prompt, dir);
+    if (r.code !== 0) throw new Error('Native search failed. Check codex login status and account limits.');
+    const events = r.out.toString().trim().split('\n').map(line => JSON.parse(line));
+    try { return searchResults(events); }
+    catch (error) {
+      const usage = events.at(-1)?.usage;
+      if (usage) error.tokens = usage.input_tokens + usage.output_tokens;
+      throw error;
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
 const readOnly = { readOnlyHint: true, openWorldHint: true };
 function toolList(withSearch) {
   const url = { type: 'string', description: 'Full http(s) address of the page' };
-  if (!withSearch) return [{ name: 'web_fetch', description: 'Read a web page in a real browser and return it as Markdown.',
+  if (!withSearch) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
     inputSchema: { type: 'object', properties: { url }, required: ['url'] }, annotations: readOnly, _meta: { 'anthropic/maxResultSizeChars': 500000 } }];
   return [
-    { name: 'web_fetch', description: 'Read a web page, including content loaded by JavaScript. Returns Markdown in parts; use offset to continue or find to jump to a phrase. Use this for any URL instead of curl.',
+    { name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page, including content loaded by JavaScript. Returns Markdown in parts; use offset to continue or find to jump to a phrase. Use this for any URL instead of curl.',
       inputSchema: { type: 'object', properties: { url, offset: { type: 'integer', description: 'Character to start from' }, find: { type: 'string', description: 'Jump to this text' } }, required: ['url'] }, annotations: readOnly },
-    { name: 'web_search', description: 'Search the web. Returns titles, addresses and snippets; read a result with web_fetch.',
+    { name: 'web_search', title: 'OpenAI Search via Codex', description: 'Search the web. Returns titles, addresses and snippets; read a result with web_fetch.',
       inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, annotations: readOnly }];
 }
 
@@ -155,14 +157,20 @@ async function main() {
     else if (m.method === 'ping') ok({});
     else if (m.method === 'tools/list') ok({ tools: toolList(withSearch) });
     else if (m.method === 'tools/call') (async () => {
-      const a = m.params?.arguments || {}, started = Date.now(); let text, isError = false;
+      const a = m.params?.arguments || {}, started = Date.now(); let text, tokens, isError = false;
       try {
-        if (m.params.name === 'web_search' && withSearch) text = await search(String(a.query || ''));
+        if (m.params.name === 'web_search' && withSearch) ({ text, tokens } = await search(String(a.query || '')));
         else if (m.params.name === 'web_fetch') { const page = await readPage(String(a.url || '')); text = withSearch ? part(page, a) : page; }
         else throw new Error(`Unknown tool: ${m.params.name}`);
-      } catch (e) { isError = true; text = `Could not read this with Moli: ${e.message}`; }
-      if (process.env.MOLI_WEB_LOG) appendFileSync(process.env.MOLI_WEB_LOG, JSON.stringify({ tool: m.params.name, input: a, ok: !isError, ms: Date.now() - started, chars: text.length, ...(isError ? { error: text } : {}) }) + '\n');
-      ok({ content: [{ type: 'text', text }], isError });
+      } catch (e) { isError = true; tokens = e.tokens; text = `${m.params.name === 'web_search' ? 'Codex search' : 'Moli fetch'} failed: ${e.message}`; }
+      const provider = m.params.name === 'web_search' ? 'OpenAI Search via Codex' : 'Moli Web Fetch';
+      const status = { provider, ok: !isError, ms: Date.now() - started, tokens };
+      if (process.env.MOLI_WEB_STATUS) {
+        try { writeFileSync(process.env.MOLI_WEB_STATUS, JSON.stringify({ ...status, at: new Date().toISOString() }) + '\n', { mode: 0o600 }); }
+        catch { /* status is optional */ }
+      }
+      if (process.env.MOLI_WEB_LOG) appendFileSync(process.env.MOLI_WEB_LOG, JSON.stringify({ tool: m.params.name, tokens, input: a, ok: !isError, ms: Date.now() - started, chars: text.length, ...(isError ? { error: text } : {}) }) + '\n');
+      ok({ content: [{ type: 'text', text }], isError, _meta: status });
     })();
     else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } });
   }

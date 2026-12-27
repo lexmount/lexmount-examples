@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { compact, incomplete, part, unwrap } from '../server.mjs';
+import { compact, incomplete, part } from '../server.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -19,9 +19,6 @@ test('long pages continue by offset and jump by text', () => {
   const page = 'a'.repeat(25000) + 'NEEDLE' + 'b'.repeat(10000);
   assert.match(part(page, {}), /offset 20000/); assert.match(part(page, { find: 'needle' }), /NEEDLE/); assert.match(part(page, { find: 'absent' }), /does not appear/);
 });
-test('search redirects resolve to the real address', () => {
-  assert.equal(unwrap('https://duckduckgo.com/l/?uddg=https%3A%2F%2Fa.com%2Fx'), 'https://a.com/x');
-});
 test('install is repeatable and uninstall restores both clients', () => {
   const home = mkdtempSync(join(tmpdir(), 'moli-setup-')), bin = join(home, 'bin'); mkdirSync(bin); mkdirSync(join(home, '.codex'));
   for (const [name, body] of [['claude', ''], ['codex', ''], ['moli', 'printf "%0500d" 1']]) { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); }
@@ -32,6 +29,50 @@ test('install is repeatable and uninstall restores both clients', () => {
   go('install'); const once = readFileSync(join(home, '.codex/config.toml'), 'utf8'); go('install');
   assert.equal(readFileSync(join(home, '.codex/config.toml'), 'utf8'), once); assert.equal(once.match(/^web_search/gm).length, 1);
   assert.equal(readFileSync(join(home, '.zshrc'), 'utf8').match(/function claude/g).length, 1);
+  const extra = join(home, '.moli-web', 'notes');
+  writeFileSync(extra, 'keep');
   go('uninstall');
+  assert.equal(readFileSync(extra, 'utf8'), 'keep');
   assert.equal(readFileSync(join(home, '.zshrc'), 'utf8'), rc); assert.equal(readFileSync(join(home, '.codex/config.toml'), 'utf8'), config);
+});
+
+test('tool status identifies the reader without disclosing URLs or page content', () => {
+  const home = mkdtempSync(join(tmpdir(), 'moli-status-'));
+  const binary = join(home, 'moli');
+  writeFileSync(binary, '#!/bin/sh\nprintf "sample-body%0500d" 0\n', { mode: 0o755 });
+  const dir = join(home, '.moli-web');
+  mkdirSync(dir);
+  const status = join(dir, 'last-call.json');
+  const env = { ...process.env, HOME: home, MOLI_WEB_STATUS: status, MOLI_BINARY: binary };
+  for (const tools of ['fetch', 'fetch,search']) {
+    for (const url of ['https://example.org/?private=query', 'file:///private']) {
+      const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'web_fetch', arguments: { url } } };
+      const child = spawnSync(process.execPath, [join(root, 'server.mjs'), '--tools', tools], { input: JSON.stringify(request) + '\n', env });
+      assert.equal(child.status, 0, child.stderr.toString());
+      const result = JSON.parse(child.stdout).result;
+      const success = url.startsWith('https:');
+      assert.equal(result.isError, !success);
+      assert.equal(result._meta.provider, 'Moli Web Fetch');
+      const line = spawnSync(join(root, 'install.sh'), ['status'], { env }).stdout.toString();
+      assert.match(line, success ? /Moli Web Fetch  OK/ : /Moli Web Fetch  FAILED/);
+      assert.doesNotMatch(readFileSync(status, 'utf8'), /private|sample-body|example.org/);
+      if (success && tools === 'fetch') assert.match(result.content[0].text, /^sample-body/);
+    }
+  }
+});
+
+test('verification screens are not readable article content', () => {
+  for (const title of ['Verifying visitor request...', '正在确认你是不是机器人！']) {
+    assert.equal(incomplete('# ' + title + '\n' + 'Please wait. '.repeat(40)), true);
+  }
+});
+
+test('a large embedded image cannot turn a bot check into a successful fetch', () => {
+  const binary = join(mkdtempSync(join(tmpdir(), 'moli-check-')), 'moli');
+  writeFileSync(binary, '#!/bin/sh\nprintf "# 正在确认你是不是机器人！\\n![challenge](data:image/png;base64,%07000d)" 0\n', { mode: 0o755 });
+  const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'web_fetch', arguments: { url: 'https://example.org' } } };
+  const child = spawnSync(process.execPath, [join(root, 'server.mjs'), '--tools', 'fetch'], {
+    input: JSON.stringify(request) + '\n', env: { ...process.env, MOLI_BINARY: binary },
+  });
+  assert.equal(JSON.parse(child.stdout).result.isError, true);
 });
