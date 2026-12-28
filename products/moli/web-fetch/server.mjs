@@ -192,7 +192,7 @@ async function main() {
     const ok = (result) => send({ jsonrpc: '2.0', id: m.id, result });
     if (m.method === 'initialize') ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       ...(unified && !externalSearch ? { instructions: 'Use moli web for all page reads (open and find). Reserve native web tools for keyword search only.' } : {}),
-      serverInfo: { name: 'moli', version: '0.3.0' } });
+      serverInfo: { name: 'moli', version: '0.3.1' } });
     else if (m.method === 'ping') ok({});
     else if (m.method === 'tools/list') ok({ tools: toolList(unified) });
     else if (m.method === 'tools/call') (async () => {

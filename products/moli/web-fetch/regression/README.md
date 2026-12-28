@@ -24,6 +24,10 @@ Pass a single name to test just one client. Each selected CLI makes live request
 
 也可只指定一个客户端。每个客户端都会消耗模型额度。Codex 需已登录且本地有 auth.json，脚本只把该登录文件复制到临时用户目录。Claude Code 需通过环境提供认证，例如 `ANTHROPIC_API_KEY`。请优先使用测试账号。
 
+The Codex check also submits one keyword query after installation. It requires a native search event with a Kubernetes result and rejects MCP calls for that query. It ignores local Moli provider overrides and the standalone search key. This request is separate from the assigned-page benchmark.
+
+安装后，Codex 会用关键词查找一次 Kubernetes 官方文档。回归会核对原生搜索事件和结果网址，若这次查询调用了 MCP 则报错。脚本忽略本地的 Moli 搜索来源和独立搜索密钥。这次查询单独运行，不计入指定网址评测。
+
 Both native reads must return the first quote author from the same page. With Moli installed, each CLI must leave a new matching receipt. A missing receipt, a failed read or an unexpected setting after uninstall fails the run. The temporary home is removed on exit.
 
 安装前、卸载后，原生工具都必须打开同一网页并读出第一条引文的作者。接入期间，每个客户端必须留下匹配本次请求的新回执。回执缺失、读取失败、配置未恢复都会报错。脚本退出时清理临时用户目录。
