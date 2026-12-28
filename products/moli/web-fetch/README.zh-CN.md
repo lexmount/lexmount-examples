@@ -44,7 +44,7 @@ macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型�
 
 再次运行最新版脚本即可更新 Moli Web Fetch。全局更新不带参数，项目更新在原项目目录加 `install --scope project`。更新时不设置 `MOLI_SEARCH_PROVIDER`，也不传 `--client`。保留浏览器、客户端选择和卸载备份。旧版 Codex 的 `native` 和 `openai` 模式会迁移到 Moli，已关闭的搜索保持关闭。重启客户端后再验证。
 
-项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。 如果 Codex 读不到项目配置，启动器只启用 `open` 和 `find`。要在该项目中开启搜索，请运行 `MOLI_SEARCH_PROVIDER=moli sh moli-web-fetch.sh install --scope project --client codex`。
+项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。如果 Codex 读不到项目配置，启动器只启用 `open` 和 `find`。要在该项目中开启搜索，请运行 `MOLI_SEARCH_PROVIDER=moli sh moli-web-fetch.sh install --scope project`。
 
 ## Codex 搜索设置
 

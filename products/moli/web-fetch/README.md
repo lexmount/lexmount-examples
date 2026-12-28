@@ -44,7 +44,7 @@ On macOS or Linux you can read a page without an agent account. The standalone s
 
 To update Moli Web Fetch, download the latest script again. Run it without arguments for a user install or with `install --scope project` in the original project. Leave `MOLI_SEARCH_PROVIDER` unset and omit `--client`. The update keeps your browser, client selection and uninstall backups. Older Codex installations using `native` or `openai` switch to DuckDuckGo through Moli. Disabled search stays off. Restart clients before verification.
 
-For one project, use `./.moli-web/mcp.json` or start `./.moli-web/codex` or `./.moli-web/claude` explicitly. Use `./.moli-web/setup.mjs` in place of `~/.moli-web/setup.mjs` below and in the restore prompt. User settings stay untouched. If Codex cannot read your project settings, the launcher keeps only `open` and `find`. To enable search in that project, run `MOLI_SEARCH_PROVIDER=moli sh moli-web-fetch.sh install --scope project --client codex`.
+For one project, use `./.moli-web/mcp.json` or start `./.moli-web/codex` or `./.moli-web/claude` explicitly. Use `./.moli-web/setup.mjs` in place of `~/.moli-web/setup.mjs` below and in the restore prompt. User settings stay untouched. If Codex cannot read your project settings, the launcher keeps only `open` and `find`. To enable search in that project, run `MOLI_SEARCH_PROVIDER=moli sh moli-web-fetch.sh install --scope project`.
 
 ## Codex search settings
 

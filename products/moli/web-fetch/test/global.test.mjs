@@ -588,6 +588,10 @@ test('a project launcher disables native web and exposes only the Moli web actio
     env, cwd, encoding:'utf8'
   });
   assert.equal(r.status,0,r.stderr);
+  const flags = r.stdout.trim().split('\n');
+  const args = JSON.stringify([realpathSync(join(cwd, '.moli-web/server.mjs')), '--tools', 'web']);
+  assert.ok(flags.includes('mcp_servers.moli.args=' + args));
+  assert.ok(flags.includes('mcp_servers.moli.required=true'));
   assert.match(r.stdout,/web_search="disabled"/);
   assert.match(r.stdout,/MOLI_SEARCH_PROVIDER="moli"/);
   assert.doesNotMatch(r.stdout,/API_KEY/);
@@ -751,14 +755,20 @@ for (const provider of ['native', 'openai']) {
 }
 
 test('project search follows the policy Codex applied for that directory', t => {
-  for (const [user, effective, expected] of [['disabled','live','moli'], ['live','disabled','off'], ['live',undefined,'off'], ['live',null,'moli']]) {
+  for (const [user, effective, expected] of [
+    ['disabled', 'live', 'moli'],
+    ['disabled', 'cached', 'moli'],
+    ['disabled', 'indexed', 'moli'],
+    ['live', 'disabled', 'off'],
+    ['live', undefined, 'off'],
+    ['', null, 'moli'],
+  ]) {
     const {home,config} = fixture(t);
     const cwd = join(home, 'workspace');
     mkdirSync(join(home,'.codex'));
     mkdirSync(join(cwd,'.codex'), {recursive:true});
-    writeFileSync(config, 'web_search = "' + user + '"\n');
-    if (effective === null) writeFileSync(config, '');
-    else writeFileSync(join(cwd,'.codex/config.toml'), 'web_search = "live"\n');
+    if (user) writeFileSync(config, 'web_search = "' + user + '"\n');
+    if (effective) writeFileSync(join(cwd,'.codex/config.toml'), 'web_search = "' + effective + '"\n');
     writeFileSync(join(home,'codex'), `#!${process.execPath}
 require('node:readline').createInterface({input:process.stdin}).on('line', line => {
   const {method,id,params} = JSON.parse(line);

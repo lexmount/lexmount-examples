@@ -253,7 +253,7 @@ async function codexProvider() {
     const cli = has('codex');
     const effective = cli && await codexConfig(cli).catch(() => null);
     // Codex returns null for the default. A missing response may hide a parent restriction.
-    return [null, 'live', 'cached'].includes(effective?.web_search) ? 'moli' : 'off';
+    return [null, 'live', 'cached', 'indexed'].includes(effective?.web_search) ? 'moli' : 'off';
   }
   const line = searchLine(originalConfig())?.[0] || '';
   return /^[^=]*=\s*["']disabled["']/.test(line) ? 'off' : 'moli';
