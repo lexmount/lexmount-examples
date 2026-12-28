@@ -1627,7 +1627,7 @@ function draw(){
  $('.ex-book').innerHTML=expand?db.cases.map((_,i)=>card(i)).join(''):card(selected);
  const [a,b]=db.all[client];
  $('.ex-end').innerHTML='<strong>'+names()[client]+L(' · 全部 811 题',' · All 811 questions')+'</strong><p>'+L('换用 Moli 后，多答对 ','Moli answered ')+(b[0]-a[0])+L(' 题，单题平均耗时 ',' more questions correctly. Mean time ')+delta(a[2],b[2])+L('，平均 token ', ', mean tokens ')+delta(a[3],b[3])+L('。提升主要来自动态和风控网站。普通静态页的通过率差距小得多。PDF 先检查解析依赖，直接媒体文件只有 5 题，样本不足以判断一般表现。','. Dynamic sites and access checks accounted for most gains. Static sites gained less. Check PDF dependencies first. Five direct media files are too few to generalize.')+'</p>';
- $('.ex-fine').textContent=L('流程来自工具记录和评分输出。字段定位依据返回内容和答案归纳。行数和字符数口径不同。条形图以本题较大值为满格，统计整题用时，不拆分未记录的步骤。Codex 子代理不含父会话，Claude Code 包含主会话与 WebFetch 子代理。','Steps reflect recorded actions and answers. Field labels summarize the evidence. Lines and characters use different units. Bars scale to the larger whole-question value. Codex subagentren exclude the parent. Claude includes both the parent and WebFetch agent.');
+ $('.ex-fine').textContent=L('流程来自工具记录和评分输出。字段定位依据返回内容和答案归纳。行数和字符数口径不同。条形图以本题较大值为满格，统计整题用时，不拆分未记录的步骤。Codex 子代理不含父会话，Claude Code 包含主会话与 WebFetch 子代理。','Steps reflect recorded actions and answers. Field labels summarize the evidence. Lines and characters use different units. Bars scale to the larger whole-question value. Codex subagents exclude the parent. Claude includes both the parent and WebFetch agent.');
 }
 document.querySelectorAll('[data-jump-example]').forEach(a=>a.addEventListener('click',()=>{
  selected=Number(a.dataset.jumpExample);expand=false;client=selected===7?2:1;draw()

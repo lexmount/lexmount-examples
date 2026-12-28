@@ -16,9 +16,14 @@ const num = (x) =>
   pct = (x) => (x * 100).toFixed(1) + "%",
   sign = (x) => (x > 0 ? "+" : ""),
   arrow = '<span class="arrow">→</span>';
+function changeClass(x, point) {
+  if (Math.abs(x) < 0.0005) return "";
+  const improvement = point ? x > 0 : x < 0;
+  return improvement ? "good" : "bad";
+}
 const change = (x, point = false) =>
   '<b class="' +
-  (Math.abs(x) < 0.0005 ? "" : (point ? x > 0 : x < 0) ? "good" : "bad") +
+  changeClass(x, point) +
   '">' +
   sign(x) +
   (100 * x).toFixed(1) +
@@ -93,6 +98,7 @@ function row(label, pair, f) {
 }
 function tabs(id, items, index, cb) {
   const target = $(id);
+  const focused = Array.from(target.children).indexOf(document.activeElement);
   target.replaceChildren();
   items.forEach((t, i) => {
     const btn = document.createElement("button");
@@ -101,6 +107,7 @@ function tabs(id, items, index, cb) {
     btn.onclick = () => cb(i);
     target.append(btn);
   });
+  if (focused >= 0) target.children[focused]?.focus({ preventScroll: true });
 }
 function render() {
   tabs("metric", labels, metric, (i) => {
