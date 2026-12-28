@@ -2,7 +2,7 @@
 
 **Install** — Paste this into Claude Code or Codex.
 
-> Use the attached moli-web-fetch.sh or the moli-web-fetch installer from https://github.com/lexmount/lexmount-examples to install Moli Web Fetch for my user across all projects in every installed Claude Code and Codex CLI, install missing dependencies including Node.js 18+ and Moli, run setup.mjs verify for each client from a fresh session, and show the new receipts and any launch paths left unchanged.
+> Use the attached moli-web-fetch.sh or the moli-web-fetch installer from https://github.com/lexmount/lexmount-examples to install Moli Web Fetch for my user across all projects in every installed Claude Code and Codex CLI, install missing dependencies including Node.js 18+ and Moli, run node ~/.moli-web/setup.mjs verify from my project in a fresh terminal, and show the new receipts and any launch paths left unchanged.
 
 **Restore**
 
@@ -24,13 +24,22 @@ For one project, start `./.moli-web/codex` or `./.moli-web/claude` explicitly. U
 
 ## Check a real call
 
-Start a new terminal and reload VS Code. Run the check for each installed client from the project you use. Each check spends one short agent request and opens example.com with a unique ID. It fails if the matching successful receipt is missing.
+Open a new terminal in the project you use. Restart Codex and reload VS Code. One command tests all configured CLIs. Each test sends a short model request to read example.com with a fresh ID. A missing or stale receipt fails the check.
 
 ```sh
-node ~/.moli-web/setup.mjs verify codex
-node ~/.moli-web/setup.mjs verify claude
+node ~/.moli-web/setup.mjs verify
 node ~/.moli-web/setup.mjs logs
 ```
+
+To test just one client, append `codex` or `claude` to `verify`. Repeat in projects with their own client settings.
+
+| Where you work | What activates Moli | If verification fails |
+| --- | --- | --- |
+| Codex | The installer sets `web_search = "disabled"` and registers the required Moli MCP server in the active Codex home. | Check `CODEX_HOME`, the active profile and the project’s `.codex/config.toml`. Remove conflicting overrides you own. Ask the administrator about managed restrictions. |
+| Claude Code in Bash or Zsh | The shell function passes both the environment variable and the MCP file at startup. | Check `type claude` in a new terminal. For scripts or shells that skip startup files, use `~/.moli-web/claude-wrapper` directly. |
+| Claude Code in VS Code | The default user profile launches the extension binary through `~/.moli-web/claude-vscode`. | Check `claudeCode.claudeProcessWrapper` in the active profile. Use the full path to the editor wrapper, reload the window and test inside the extension. |
+
+Environment variables alone do not switch either client. On Claude Code 2.1.357, a user MCP connection and a variable in settings could leave WebFetch on the built-in reader. Codex verification reads the effective configuration for the current directory and fails if native web is still enabled, even if Moli is available. It checks the standard CLI launch. Explicit CLI flags and separate editor profiles need their own checks.
 
 For an editor session, ask “Use WebFetch to read https://quotes.toscrape.com/js/ and give the first quote’s author.” Look for a fresh `Moli Web Fetch  OK` entry for the right client. The answer alone proves little. `status` shows configuration and the last call separately. `logs` shows up to 20 recent calls per client with UTC time, provider, action, outcome, tool latency and output length. The receipts omit URLs, keywords, page text and secrets. A failed read also leaves a receipt.
 

@@ -17,7 +17,8 @@ import {
   writeFileSync,
   chmodSync,
 } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -32,7 +33,9 @@ if (explicitProject) args.splice(scoped, 2);
 const globalDir = join(realpathSync(HOME), '.moli-web');
 const existingProject = HERE.endsWith('/.moli-web') && HERE !== globalDir;
 const project = explicitProject || existingProject;
-const DIR = explicitProject ? join(process.cwd(), '.moli-web') : existingProject ? HERE : join(HOME, '.moli-web');
+let DIR = join(HOME, '.moli-web');
+if (explicitProject) DIR = join(process.cwd(), '.moli-web');
+else if (existingProject) DIR = HERE;
 if (project && (DIR === globalDir || (HERE !== DIR && existsSync(DIR))))
   throw Error('Choose a project without an existing .moli-web directory.');
 const config = join(process.env.CODEX_HOME || join(HOME, '.codex'), 'config.toml');
@@ -73,6 +76,7 @@ const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
 let writes;
 function save(f, s) {
   const target = f;
+  if (staging) f = outputPath(f);
   mkdirSync(dirname(f), { recursive: true });
   if (existsSync(f) && lstatSync(f).isSymbolicLink()) f = realpathSync(f);
   const tmp = f + '.moli-' + randomUUID();
@@ -91,7 +95,17 @@ const strip = (s) => s.replace(/^# >>> moli-web-fetch >>>\n[\s\S]*?^# <<< moli-w
 const cleanEditor = (s) => s.replace(/\n\/\/ >>> moli-web-fetch >>>\n.*\n\/\/ <<< moli-web-fetch <<<\n/, '');
 const setting = 'claudeCode.claudeProcessWrapper';
 function editorText() {
-  const text = cleanEditor(read(editor)) || '{}';
+  const raw = read(editor);
+  const text = cleanEditor(raw) || '{}';
+  if (
+    text !== (raw || '{}') &&
+    ![wrapper, editorWrapper].some(
+      (path) =>
+        raw.includes('\n' + q(setting) + ': ' + q(path) + '\n// <<<') ||
+        raw.includes('\n' + q(setting) + ': ' + q(path) + ',\n// <<<'),
+    )
+  )
+    throw Error('Modified Claude launcher in ' + editor);
   if (text.includes(setting) || text.includes('CLAUDE_CODE_WEBFETCH_MCP_TOOL'))
     throw Error('Existing Claude launcher or WebFetch override in ' + editor);
   const start = text.match(/^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*\{/)?.[0];
@@ -114,6 +128,7 @@ function shellFiles() {
     .slice(0, 2)
     .filter((f) => existsSync(f) || f.endsWith((process.env.SHELL || 'zsh').split('/').pop() + 'rc'));
   const login = rcs.slice(2).find(existsSync);
+  if (!login && process.env.SHELL?.endsWith('/bash')) files.push(rcs[2]);
   if (login && (login !== rcs[4] || process.env.SHELL?.endsWith('/bash'))) files.push(login);
   return files;
 }
@@ -130,7 +145,7 @@ function claudeOn(moli, settings) {
       },
     }),
   );
-  const resolveCli = `binary=$(${quote(node)} ${quote(join(DIR, 'setup.mjs'))} resolve-claude)`;
+  const resolveCli = `binary=$(${project ? 'node' : quote(node)} ${quote(join(DIR, 'setup.mjs'))} resolve-claude)`;
   function launcherFile(file, select) {
     save(
       file,
@@ -141,7 +156,7 @@ export CLAUDE_CODE_WEBFETCH_MCP_TOOL='{"server":"moli","tool":"web_fetch"}'
 exec "$binary" ${quote('--mcp-config=' + mcp)} "$@"
 `,
     );
-    chmodSync(file, 0o700);
+    chmodSync(outputPath(file), 0o700);
   }
   // Terminal arguments are always user input. Only the extension supplies an executable.
   launcherFile(wrapper, resolveCli);
@@ -189,6 +204,7 @@ function originalConfig() {
     text.split(begin).length !== 3 ||
     text.split(end).length !== 3 ||
     blocks[0][0] !== searchBlock ||
+    /^\s*\[/m.test(text.slice(0, blocks[0].index)) ||
     !server.startsWith(begin + '\n[mcp_servers.moli]\n') ||
     (prev.server && server !== prev.server)
   )
@@ -213,7 +229,7 @@ function codexOn(moli) {
   if (project) {
     const options = {
       web_search: 'disabled',
-      'mcp_servers.moli.command': node,
+      'mcp_servers.moli.command': 'node',
       'mcp_servers.moli.args': [join(DIR, 'server.mjs'), '--tools', 'web'],
       'mcp_servers.moli.required': true,
       'mcp_servers.moli.omit_tools_from': ['deferred'],
@@ -224,8 +240,11 @@ function codexOn(moli) {
     const flags = Object.entries(options)
       .map(([k, v]) => '-c ' + quote(k + '=' + q(v)))
       .join(' ');
-    save(launcher, `#!/bin/sh\nexec ${quote(has('codex'))} ${flags} "$@"\n`);
-    chmodSync(launcher, 0o700);
+    save(
+      launcher,
+      `#!/bin/sh\nset -eu\nbinary=$(node ${quote(join(DIR, 'setup.mjs'))} resolve-codex)\nexec "$binary" ${flags} "$@"\n`,
+    );
+    chmodSync(outputPath(launcher), 0o700);
     return;
   }
   const raw = originalConfig();
@@ -290,7 +309,9 @@ function show(history) {
     ['Claude Code', CC],
     ['Legacy', join(DIR, 'last-call.json')],
   ]) {
-    const events = history ? receipts(file).slice(-20) : read(file) ? [JSON.parse(read(file))] : [];
+    let events = [];
+    if (history) events = receipts(file).slice(-20);
+    else if (existsSync(file)) events = [JSON.parse(read(file))];
     if (!events.length && name !== 'Legacy') console.log(name, 'No tool calls recorded yet.');
     for (const r of events)
       console.log(
@@ -309,7 +330,63 @@ function show(history) {
       );
   }
 }
-function verify(client) {
+// Read the merged settings for this working directory, not just the user's TOML.
+// Only a real tool receipt can confirm that the configured backend also worked.
+async function checkCodex(cli) {
+  const app = spawn(cli, ['app-server'], {
+    stdio: ['pipe', 'pipe', 'ignore'],
+    timeout: 10000,
+    killSignal: 'SIGKILL',
+  });
+  const lines = createInterface({ input: app.stdout });
+  let failure;
+  app.on('error', (e) => {
+    failure = e;
+    lines.close();
+  });
+  app.stdin.on('error', (e) => {
+    failure = e;
+    lines.close();
+  });
+  const send = (request) => app.stdin.write(q(request) + '\n');
+  try {
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'moli_check', version: '1' } } });
+    for await (const line of lines) {
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        throw Error('Invalid response from Codex config service.');
+      }
+      if (msg.id === 1 && msg.result) {
+        send({ method: 'initialized' });
+        send({ id: 2, method: 'config/read', params: { cwd: process.cwd(), includeLayers: false } });
+      }
+      if (msg.error) break;
+      if (msg.id !== 2) continue;
+      const effective = msg.result?.config,
+        server = effective?.mcp_servers?.moli;
+      if (effective?.web_search !== 'disabled')
+        throw Error(
+          'Native web is not disabled here. Check the project, profile and managed web_search settings.',
+        );
+      if (
+        !server?.enabled ||
+        !server.required ||
+        server.env?.MOLI_WEB_STATUS !== CX ||
+        q(server.args) !== q([join(DIR, 'server.mjs'), '--tools', 'web'])
+      )
+        throw Error('Expected the required Moli web server in this project. Check CODEX_HOME and MCP overrides.');
+      return;
+    }
+    throw failure || Error('Codex did not return effective settings for this directory.');
+  } finally {
+    lines.close();
+    app.stdin.destroy();
+    app.kill();
+  }
+}
+async function verify(client) {
   const id = randomUUID(),
     url = 'https://example.com/?moli_check=' + id;
   const codex = client === 'codex';
@@ -326,11 +403,14 @@ function verify(client) {
         ...(project ? [wrapper] : [shell, '-ic', 'claude "$@"', 'verify']),
         '-p',
         prompt,
+        '--tools',
+        'WebFetch',
         '--allowedTools',
         'WebFetch',
         '--no-session-persistence',
       ];
-  const result = spawnSync(cmd[0], cmd.slice(1), { timeout: 120000, encoding: 'utf8' });
+  if (codex) await checkCodex(cmd[0]);
+  const result = spawnSync(cmd[0], cmd.slice(1), { timeout: 120000, killSignal: 'SIGKILL', stdio: 'ignore' });
   const receipt = receipts(codex ? CX : CC).find(
     (r) => r.check === id && r.ok && r.action === (codex ? 'open' : 'WebFetch'),
   );
@@ -383,12 +463,13 @@ function uninstall() {
   console.log('Removed. Restart your terminal and reload VS Code.');
 }
 function applySettings(files, change) {
+  if (staging) return change();
   const before = new Map();
   for (const file of files) {
     if (existsSync(file)) {
       if (!(statSync(file).mode & 0o222)) throw Error('Read-only configuration: ' + file);
       accessSync(file, constants.W_OK);
-      before.set(file, read(file));
+      before.set(file, { text: read(file), mode: statSync(file).mode & 0o777 });
     } else before.set(file, null);
   }
   const applied = new Map();
@@ -403,7 +484,10 @@ function applySettings(files, change) {
       try {
         if (read(file) !== value) throw Error('Concurrent edit in ' + file);
         if (prior === null) rmSync(file, { force: true });
-        else if (read(file) !== prior) save(file, prior);
+        else {
+          if (read(file) !== prior.text) save(file, prior.text);
+          if ((statSync(file).mode & 0o777) !== prior.mode) chmodSync(file, prior.mode);
+        }
       } catch (rollbackError) {
         errors.push(rollbackError);
       }
@@ -414,7 +498,27 @@ function applySettings(files, change) {
     writes = undefined;
   }
 }
+// Fresh project installs become visible only after all runtime files and launchers exist.
+let staging;
+function outputPath(path) {
+  if (!staging) return path;
+  if (!path.startsWith(DIR + '/')) throw Error('Unexpected project destination');
+  return join(staging, path.slice(DIR.length + 1));
+}
 async function install(client) {
+  if (!project || HERE === DIR) return configure(client);
+  staging = mkdtempSync(join(dirname(DIR), '.moli-install-'));
+  try {
+    const result = await configure(client);
+    if (existsSync(DIR)) throw Error('Project installation already exists.');
+    renameSync(staging, DIR);
+    staging = undefined;
+    return result;
+  } finally {
+    if (staging) rmSync(staging, { force: true, recursive: true });
+  }
+}
+async function configure(client) {
   const cx = client === 'codex' || (client === 'both' && has('codex'));
   const cc = client === 'claude' || (client === 'both' && has('claude'));
   if ((!cx && !cc) || (cx && !has('codex')) || (cc && !has('claude')))
@@ -448,21 +552,22 @@ async function install(client) {
     if (!process.env.MOLI_BINARY) throw Error('MOLI_BINARY was not found on PATH.');
     const { readPage } = await import('./server.mjs');
     await readPage('https://example.com/');
-    mkdirSync(DIR, { recursive: true });
+    if (!staging) mkdirSync(DIR, { recursive: true });
     if (stage) {
-      mkdirSync(dirname(managed), { recursive: true });
-      copyFileSync(moli, managed);
+      mkdirSync(dirname(outputPath(managed)), { recursive: true });
+      copyFileSync(moli, outputPath(managed));
       process.env.MOLI_BINARY = managed;
     }
   } finally {
     if (stage) rmSync(stage, { force: true, recursive: true });
   }
   const files = [manifest, join(DIR, 'server.mjs'), join(DIR, 'setup.mjs')];
+  if (project) files.push(join(DIR, '.gitignore'));
   if (cx) files.push(...(project ? [launcher] : [state, config]));
   if (cc) files.push(wrapper, mcp, ...(project ? [] : shellFiles()));
   if (settings) files.push(editorWrapper, editor);
   applySettings(files, () => {
-    if (HERE !== realpathSync(DIR))
+    if (staging || HERE !== realpathSync(DIR))
       for (const f of ['server.mjs', 'setup.mjs']) save(join(DIR, f), read(join(HERE, f)));
     if (project && !existsSync(join(DIR, '.gitignore'))) save(join(DIR, '.gitignore'), '*\n');
     save(
@@ -477,26 +582,45 @@ async function install(client) {
     if (cx) codexOn(process.env.MOLI_BINARY);
     if (cc) claudeOn(process.env.MOLI_BINARY, settings);
   });
+  return { cx, cc, settings };
+}
+function reportInstall({ cx, cc, settings }) {
   console.log(
-    'Configured',
+    'Configured (not verified yet)',
     cx ? 'Codex' : '',
     cc ? 'Claude Code' : '',
     settings ? 'VS Code' : '',
     project
       ? 'Use ./.moli-web/codex or ./.moli-web/claude'
-      : '— restart clients. Check each with node ~/.moli-web/setup.mjs verify codex or verify claude.',
+      : '— restart clients, then run node ~/.moli-web/setup.mjs verify.',
   );
   if (cx)
     console.log('Search needs MOLI_OPENAI_API_KEY or MOLI_SEARCH_PROVIDER=moli. Reading URLs needs neither.');
 }
 const [arg, value, ...extra] = args;
-if (action === 'resolve-claude') {
-  const binary = has('claude');
-  if (!binary) throw Error('Claude Code not found on PATH.');
+if (action === 'resolve-claude' || action === 'resolve-codex') {
+  const name = action.slice('resolve-'.length);
+  const binary = has(name);
+  if (!binary) throw Error(name + ' not found on PATH.');
   console.log(binary);
 } else if (action === 'status' || action === 'logs') show(action === 'logs');
-else if (action === 'verify' && ['claude', 'codex'].includes(arg)) verify(arg);
-else if ((previous.codex && previous.codex !== config) || (previous.editor && previous.editor !== editor))
+else if (action === 'verify' && !value && (!arg || ['claude', 'codex'].includes(arg))) {
+  const clients = [];
+  if (arg) clients.push(arg);
+  else {
+    if (project ? existsSync(launcher) : previous.codex) clients.push('codex');
+    if (existsSync(mcp)) clients.push('claude');
+  }
+  if (!clients.length) throw Error('No installed reader to verify.');
+  for (const client of clients) {
+    try {
+      await verify(client);
+    } catch (error) {
+      console.error(client + ' FAILED: ' + error.message);
+      process.exitCode = 1;
+    }
+  }
+} else if ((previous.codex && previous.codex !== config) || (previous.editor && previous.editor !== editor))
   throw Error('Restore the original CODEX_HOME and XDG_CONFIG_HOME before changing the installation.');
 else if (action === 'uninstall' && !arg) uninstall();
 else if (
@@ -504,8 +628,8 @@ else if (
   !extra.length &&
   (!arg || (arg === '--client' && ['both', 'claude', 'codex'].includes(value)))
 )
-  await install(value || 'both');
+  reportInstall(await install(value || 'both'));
 else
   throw Error(
-    'Usage: ./install.sh [install [--client codex|claude|both] [--scope project]|status|logs|verify codex|verify claude|uninstall]',
+    'Usage: ./install.sh [install [--client codex|claude|both] [--scope project]|status|logs|verify [codex|claude]|uninstall]',
   );
