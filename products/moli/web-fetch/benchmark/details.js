@@ -35,9 +35,9 @@ function lane(run, name) {
     " token</p><ol>" +
     steps +
     "</ol><p>读取 " +
-    run.reads +
+    html(run.reads) +
     " 次 · 搜索 " +
-    run.searches +
+    html(run.searches) +
     " 次</p><pre>" +
     html(run.answer) +
     "</pre></div>"

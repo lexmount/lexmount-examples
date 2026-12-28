@@ -101,6 +101,14 @@ def summary(records, mapping):
 
 
 def render(out, records, mapping, overhead, *, assigned=False):
+    # Validate activity before writing either CSV or HTML, including historical replays.
+    for pairs in records.values():
+        for pair in pairs:
+            for arm in READERS:
+                for field in ("reads", "searches"):
+                    value = pair[arm].get(field)
+                    if type(value) is not int or value < 0:
+                        raise ValueError(f"Expected a nonnegative integer for {field}")
     rows = list(summary(records, mapping))
     with (out / "summary.csv").open("w", newline="") as file:
         writer = csv.writer(file)

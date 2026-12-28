@@ -32,3 +32,20 @@ class Comparison(unittest.TestCase):
                 self.assertEqual(outcomes, [0, 1, 0, 0])
                 self.assertEqual(moli["tokens_p95"], 100)
         self.assertEqual(cases[0][0]["native"]["answer"], answer)
+
+    def test_activity_counts_are_nonnegative_integers(self):
+        for key in ("reads", "searches"):
+            for value in ("<em>not a count</em>", -1, True, 1.5, None, 0):
+                with self.subTest(field=key, value=value), TemporaryDirectory() as folder:
+                    run = dict(answer="{}", tokens=1, seconds=1, reads=0, searches=0, ok=False)
+                    pair = dict(number=1, key=["page", "query"], url="https://example.org",
+                                native=run, moli=dict(run, **{key: value}))
+                    args = (Path(folder), {k: [pair] for k in CLIENTS},
+                            {"page": "web"}, {"native": 0, "moli": 0})
+                    if value == 0:
+                        render(*args)
+                        self.assertTrue((Path(folder) / "report.html").exists())
+                    else:
+                        with self.assertRaisesRegex(ValueError, key):
+                            render(*args)
+                        self.assertFalse((Path(folder) / "report.html").exists())
