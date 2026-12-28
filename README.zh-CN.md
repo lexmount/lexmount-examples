@@ -7,10 +7,10 @@
 [English](README.md) · **简体中文**
 
 [![CI](https://github.com/lexmount/lexmount-examples/actions/workflows/ci.yml/badge.svg)](https://github.com/lexmount/lexmount-examples/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/lexmount/lexmount-examples?color=23366e)](https://github.com/lexmount/lexmount-examples/releases/latest)
+[![Lexmount Examples](https://img.shields.io/github/v/release/lexmount/lexmount-examples?color=23366e)](https://github.com/lexmount/lexmount-examples/releases/latest)
 [![Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-365b52)](LICENSE)
 
-[产品文档](https://docs.browser.lexmount.com/) · [提议案例](https://github.com/lexmount/lexmount-examples/issues/new?template=example.md) · [参与贡献](CONTRIBUTING.md) · [版本记录](CHANGELOG.md)
+[产品文档](https://docs.browser.lexmount.com/) · [提议案例](https://github.com/lexmount/lexmount-examples/issues/new?template=example.md) · [参与贡献](CONTRIBUTING.md) · [仓库版本记录](CHANGELOG.md)
 
 </div>
 
