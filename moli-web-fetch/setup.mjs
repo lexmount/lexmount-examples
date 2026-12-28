@@ -20,6 +20,7 @@ import {
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -172,7 +173,9 @@ esac`,
     );
   if (settings) save(editor, settings);
   // PATH is inherited by processes that do not import shell functions.
-  save(shim, `#!/bin/sh
+  save(
+    shim,
+    `#!/bin/sh
 set -eu
 case "\${1:-}" in
   mcp|plugin|plugins|update|upgrade|install|doctor|auth|login|logout|setup-token|agents|help|--help|-h|--version|-v)
@@ -180,7 +183,8 @@ case "\${1:-}" in
     exec "$binary" "$@" ;;
   *) exec ${quote(wrapper)} "$@" ;;
 esac
-`);
+`,
+  );
   chmodSync(shim, 0o700);
   const block = `${begin}
 case "$PATH" in
@@ -192,12 +196,7 @@ ${end}
   const files = shellFiles();
   for (const f of files) {
     const old = strip(read(f));
-    save(
-      f,
-      old +
-        (old && !old.endsWith('\n') ? '\n' : '') +
-        block,
-    );
+    save(f, old + (old && !old.endsWith('\n') ? '\n' : '') + block);
   }
 }
 const searchBlock = begin + '\nweb_search = "disabled"\n' + end + '\n';
@@ -286,6 +285,121 @@ ${end}\n`;
 }
 const manifest = join(DIR, 'install.json');
 const previous = JSON.parse(read(manifest) || '{}');
+// A standard stdio entry also works without a CLI, editor or agent-specific SDK.
+const portable = join(DIR, 'mcp.json');
+const mcpReceipt = join(DIR, 'mcp-last.json');
+const hosts = project ? [] : previous.hosts || [];
+function entry(binary) {
+  return {
+    command: node,
+    args: [join(DIR, 'server.mjs'), '--tools', 'web'],
+    env: { MOLI_BINARY: binary, MOLI_WEB_STATUS: mcpReceipt },
+  };
+}
+const object = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+function hostConfig(file) {
+  const raw = existsSync(file) ? read(file) : '{}';
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw Error('Expected strict JSON in ' + file);
+  }
+  if (!object(data) || ('mcpServers' in data && !object(data.mcpServers)))
+    throw Error('Expected an mcpServers object in ' + file);
+  return { raw, data };
+}
+// The JSON is already validated. Keep unrelated text byte-for-byte, including
+// large numeric IDs. Quoted strings, including escaped keys, are single tokens.
+function member(raw, objectStart, key) {
+  let depth = 0, found;
+  for (const token of raw.slice(objectStart).matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]]/g)) {
+    const s = token[0], at = objectStart + token.index;
+    if (s.startsWith('"')) {
+      if (depth !== 1 || JSON.parse(s) !== key) continue;
+      const prefix = raw.slice(at + s.length).match(/^\s*:\s*(?=\{)/);
+      if (prefix) found = { start: at, value: at + s.length + prefix[0].length };
+    } else if (s === '{' || s === '[') depth++;
+    else {
+      depth--;
+      if (!depth) break;
+      if (depth === 1 && found) return { ...found, end: at + 1 };
+    }
+  }
+  throw Error('Cannot locate JSON property ' + key);
+}
+function planHost(file, spec) {
+  if (file === DIR || file.startsWith(DIR + '/') || !file.endsWith('.json'))
+    throw Error('Choose a separate MCP JSON file.');
+  const { raw, data } = hostConfig(file);
+  const prior = hosts.find((h) => h.file === file);
+  const server = data.mcpServers?.moli;
+  if (server !== undefined && (!prior || !isDeepStrictEqual(server, prior.spec)))
+    throw Error('Existing or modified moli server in ' + file);
+  const record = {
+    file,
+    spec,
+    created: prior?.created ?? !existsSync(file),
+    addedMap: prior?.addedMap ?? !data.mcpServers,
+  };
+  const root = raw.indexOf('{');
+  const map = data.mcpServers ? member(raw, root, 'mcpServers').value : root;
+  let next = raw;
+  if (server !== undefined) {
+    const { value, end } = member(raw, map, 'moli');
+    if (!isDeepStrictEqual(server, spec)) next = raw.slice(0, value) + q(spec) + raw.slice(end);
+  } else {
+    const fragment = data.mcpServers ? '"moli":' + q(spec) : '"mcpServers":' + q({ moli: spec });
+    const comma = Object.keys(data.mcpServers || data).length ? ',' : '';
+    next = raw.slice(0, map + 1) + fragment + comma + raw.slice(map + 1);
+  }
+  data.mcpServers ??= {};
+  data.mcpServers.moli = spec;
+  if (!isDeepStrictEqual(JSON.parse(next), data)) throw Error('Cannot safely update ' + file);
+  return { record, next, raw };
+}
+function restoreHost({ file, spec, created, addedMap }) {
+  const { raw, data } = hostConfig(file);
+  if (data.mcpServers?.moli === undefined) return;
+  if (!isDeepStrictEqual(data.mcpServers.moli, spec))
+    throw Error('Modified moli server in ' + file + '. Remove that entry before uninstalling.');
+  delete data.mcpServers.moli;
+  const removeMap = addedMap && !Object.keys(data.mcpServers).length;
+  if (removeMap) delete data.mcpServers;
+  const map = member(raw, raw.indexOf('{'), 'mcpServers');
+  const { start, end } = removeMap ? map : member(raw, map.value, 'moli');
+  let before = raw.slice(0, start), after = raw.slice(end);
+  if (/^\s*,/.test(after)) after = after.replace(/^\s*,/, '');
+  else before = before.replace(/,\s*$/, '');
+  const next = before + after;
+  if (!isDeepStrictEqual(JSON.parse(next), data)) throw Error('Cannot safely restore ' + file);
+  return () => {
+    if (raw !== read(file)) throw Error('Concurrent edit in ' + file);
+    if (created && !Object.keys(data).length) rmSync(file);
+    else save(file, next);
+  };
+}
+function portableRead(url, offset = 0) {
+  const server = JSON.parse(read(portable)).mcpServers.moli;
+  const expected = entry(server.env.MOLI_BINARY);
+  if (!isDeepStrictEqual(server, expected)) throw Error('Check ' + portable);
+  const request = {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'web', arguments: { action: 'open', url, offset } },
+  };
+  const out = execFileSync(node, expected.args, {
+    env: { ...process.env, ...expected.env },
+    input: q(request) + '\n',
+    encoding: 'utf8',
+    timeout: 65000,
+  });
+  const { result } = JSON.parse(out);
+  if (result.isError) throw Error(result.content[0].text);
+  return result.content[0].text;
+}
+
 function logFiles(f) {
   if (!existsSync(DIR)) return [];
   return readdirSync(DIR)
@@ -308,13 +422,22 @@ const receipts = (f) =>
       }
     });
 function show(history) {
-  if (project) console.log('Launchers:', [launcher, wrapper].filter(existsSync));
-  else {
-    console.log('Codex config:', read(config).includes(begin) ? config : 'absent');
+  if (existsSync(portable)) console.log('MCP configuration:', portable);
+  for (const h of hosts)
+    console.log(
+      h.file,
+      isDeepStrictEqual(hostConfig(h.file).data.mcpServers?.moli, h.spec)
+        ? 'registered (host routing unverified)'
+        : 'missing or changed',
+    );
+  const launchers = [launcher, wrapper].filter(existsSync);
+  if (project && launchers.length) console.log('Launchers:', launchers);
+  if (previous.codex) console.log('Codex config:', read(config).includes(begin) ? config : 'absent');
+  if (!project && existsSync(mcp))
     console.log('Claude shell:', rcs.filter((f) => read(f).includes(begin)).join(', ') || 'absent');
-    console.log('VS Code:', read(editor).includes(q(editorWrapper)) ? editor : 'absent');
-  }
+  if (previous.editor) console.log('VS Code:', read(editor).includes(q(editorWrapper)) ? editor : 'absent');
   for (const [name, file] of [
+    ['MCP', mcpReceipt],
     ['Codex', CX],
     ['Claude Code', CC],
     ['Legacy', join(DIR, 'last-call.json')],
@@ -322,7 +445,9 @@ function show(history) {
     let events = [];
     if (history) events = receipts(file).slice(-20);
     else if (existsSync(file)) events = [JSON.parse(read(file))];
-    if (!events.length && name !== 'Legacy') console.log(name, 'No tool calls recorded yet.');
+    if (!events.length && ((file === CX && (previous.codex || existsSync(launcher))) ||
+        (file === CC && existsSync(mcp)) || (file === mcpReceipt && existsSync(portable))))
+      console.log(name, 'No tool calls recorded yet.');
     for (const r of events)
       console.log(
         [
@@ -386,7 +511,9 @@ async function checkCodex(cli) {
         server.env?.MOLI_WEB_STATUS !== CX ||
         q(server.args) !== q([join(DIR, 'server.mjs'), '--tools', 'web'])
       )
-        throw Error('Expected the required Moli web server in this project. Check CODEX_HOME and MCP overrides.');
+        throw Error(
+          'Expected the required Moli web server in this project. Check CODEX_HOME and MCP overrides.',
+        );
       return;
     }
     throw failure || Error('Codex did not return effective settings for this directory.');
@@ -399,6 +526,16 @@ async function checkCodex(cli) {
 async function verify(client) {
   const id = randomUUID(),
     url = 'https://example.com/?moli_check=' + id;
+  if (client === 'mcp') {
+    for (const h of hosts)
+      if (!isDeepStrictEqual(hostConfig(h.file).data.mcpServers?.moli, h.spec))
+        throw Error('Missing or changed registration in ' + h.file);
+    portableRead(url);
+    if (!receipts(mcpReceipt).some((r) => r.check === id && r.ok && r.action === 'open'))
+      throw Error('Missing fresh MCP receipt');
+    console.log('MCP service OK (host routing unverified)', id);
+    return;
+  }
   const codex = client === 'codex';
   const prompt =
     'Call ' +
@@ -408,7 +545,15 @@ async function verify(client) {
     ' and return the heading. Do not use search, shell or other tools.';
   const shell = process.env.SHELL || '/bin/zsh';
   const cmd = codex
-    ? [project ? launcher : 'codex', 'exec', '--ephemeral', '--skip-git-repo-check', '-s', 'read-only', prompt]
+    ? [
+        project ? launcher : 'codex',
+        'exec',
+        '--ephemeral',
+        '--skip-git-repo-check',
+        '-s',
+        'read-only',
+        prompt,
+      ]
     : [
         ...(project ? [wrapper] : [shell, '-ic', 'claude "$@"', 'verify']),
         '-p',
@@ -433,12 +578,15 @@ async function verify(client) {
   console.log(client, 'Moli Web Fetch OK', receipt.at, receipt.ms + ' ms', id);
 }
 function uninstall() {
-  const editorActive = !project && [editorWrapper, wrapper].some((f) => read(editor).includes(q(f)));
+  const installedClaude = !project && (previous.shim || previous.editor || existsSync(wrapper) || existsSync(mcp));
+  const editorActive = installedClaude && [editorWrapper, wrapper].some((f) => read(editor).includes(q(f)));
   const clean = editorActive ? cleanEditor(read(editor)) : '';
   if ([editorWrapper, wrapper].some((f) => clean.includes(q(f))))
     throw Error('Remove the modified ' + setting + ' in ' + editor + ' before retrying.');
-  codexOff();
-  for (const f of rcs)
+  const removals = hosts.map(restoreHost);
+  if (previous.codex || existsSync(state)) codexOff();
+  for (const remove of removals) remove?.();
+  for (const f of installedClaude ? rcs : [])
     if (read(f).includes(begin)) {
       const text = strip(read(f));
       if (!text && previous.created?.includes(f)) rmSync(f);
@@ -454,7 +602,8 @@ function uninstall() {
     wrapper,
     editorWrapper,
     mcp,
-    ...[CX, CC].flatMap((f) => [f, f + '.jsonl', f + '.jsonl.old', ...logFiles(f)]),
+    portable,
+    ...[CX, CC, mcpReceipt].flatMap((f) => [f, f + '.jsonl', f + '.jsonl.old', ...logFiles(f)]),
     ...['last-call.json', 'server.mjs', 'setup.mjs'].map((f) => join(DIR, f)),
   ];
   if (project) {
@@ -471,7 +620,7 @@ function uninstall() {
       if (!['ENOENT', 'ENOTEMPTY'].includes(e.code)) throw e;
     }
   }
-  console.log('Removed. Restart your terminal and reload VS Code.');
+  console.log('Removed. Restart affected hosts and open a new terminal.');
 }
 function applySettings(files, change) {
   if (staging) return change();
@@ -540,8 +689,7 @@ async function install(client) {
 async function configure(client) {
   const cx = client === 'codex' || (client === 'both' && has('codex'));
   const cc = client === 'claude' || (client === 'both' && has('claude'));
-  if ((!cx && !cc) || (cx && !has('codex')) || (cc && !has('claude')))
-    throw Error('Requested CLI not found on PATH.');
+  if ((cx && !has('codex')) || (cc && !has('claude'))) throw Error('Requested CLI not found on PATH.');
   if (!project && cx && /^\s*\[mcp_servers\.moli\]/m.test(originalConfig()))
     throw Error('Existing mcp_servers.moli in ' + config);
   if (!project && cc && !['bash', 'zsh'].includes((process.env.SHELL || 'zsh').split('/').pop()))
@@ -550,7 +698,8 @@ async function configure(client) {
     throw Error('Existing launcher directory: ' + dirname(shim));
   const settings = !project && cc && existsSync(dirname(editor)) ? editorText() : null;
   const created = previous.created || (cc ? [...rcs, editor].filter((f) => !existsSync(f)) : undefined);
-  let moli = process.env.MOLI_BINARY || has('moli') || [join(HOME, '.local/bin/moli'), managed].find(existsSync);
+  let moli =
+    process.env.MOLI_BINARY || has('moli') || [join(HOME, '.local/bin/moli'), managed].find(existsSync);
   const stage = !moli && project ? mkdtempSync(join(tmpdir(), 'moli-install-')) : null;
   try {
     if (!moli) {
@@ -582,7 +731,15 @@ async function configure(client) {
   } finally {
     if (stage) rmSync(stage, { force: true, recursive: true });
   }
-  const files = [manifest, join(DIR, 'server.mjs'), join(DIR, 'setup.mjs')];
+  const spec = entry(process.env.MOLI_BINARY);
+  const targets = new Set(hosts.map((h) => h.file));
+  if (!project && client === 'both') {
+    for (const file of [join(HOME, '.workbuddy/mcp.json'), join(HOME, '.gemini/config/mcp_config.json')])
+      if (existsSync(dirname(file))) targets.add(file);
+  }
+  if (arg === '--mcp-config') targets.add(resolve(value));
+  const plans = [...targets].map((file) => planHost(file, spec));
+  const files = [manifest, portable, ...targets, join(DIR, 'server.mjs'), join(DIR, 'setup.mjs')];
   if (project) files.push(join(DIR, '.gitignore'));
   if (cx) files.push(...(project ? [launcher] : [state, config]));
   if (cc) files.push(wrapper, mcp, ...(project ? [] : [shim, ...shellFiles()]));
@@ -591,10 +748,16 @@ async function configure(client) {
     if (staging || HERE !== realpathSync(DIR))
       for (const f of ['server.mjs', 'setup.mjs']) save(join(DIR, f), read(join(HERE, f)));
     if (project && !existsSync(join(DIR, '.gitignore'))) save(join(DIR, '.gitignore'), '*\n');
+    save(portable, q({ mcpServers: { moli: spec } }) + '\n');
+    for (const { record, raw, next } of plans) {
+      if (hostConfig(record.file).raw !== raw) throw Error('Concurrent edit in ' + record.file);
+      if (next !== raw) save(record.file, next);
+    }
     save(
       manifest,
       q({
         ...previous,
+        hosts: plans.map((p) => p.record),
         created,
         shim: (!project && cc) || previous.shim,
         codex: cx && !project ? config : previous.codex,
@@ -604,9 +767,15 @@ async function configure(client) {
     if (cx) codexOn(process.env.MOLI_BINARY);
     if (cc) claudeOn(process.env.MOLI_BINARY, settings);
   });
-  return { cx, cc, settings };
+  return { cx, cc, settings, targets };
 }
-function reportInstall({ cx, cc, settings }) {
+function reportInstall({ cx, cc, settings, targets }) {
+  console.log('MCP config for any compatible host:', portable);
+  for (const file of targets) console.log('Registered:', file, '(host routing unverified)');
+  if (!cx && !cc) {
+    console.log('Check service: node', join(DIR, 'setup.mjs'), 'verify mcp');
+    return;
+  }
   console.log(
     'Configured (not verified yet)',
     cx ? 'Codex' : '',
@@ -617,7 +786,9 @@ function reportInstall({ cx, cc, settings }) {
       : '— restart clients, then run node ~/.moli-web/setup.mjs verify.',
   );
   if (cx)
-    console.log('Codex web: no extra key needed. Default search uses Moli with DuckDuckGo unless OpenAI is configured.');
+    console.log(
+      'Codex web: no extra key needed. Default search uses Moli with DuckDuckGo unless OpenAI is configured.',
+    );
 }
 const [arg, value, ...extra] = args;
 if (action === 'resolve-claude' || action === 'resolve-codex') {
@@ -626,12 +797,31 @@ if (action === 'resolve-claude' || action === 'resolve-codex') {
   if (!binary) throw Error(name + ' not found on PATH.');
   console.log(binary);
 } else if (action === 'status' || action === 'logs') show(action === 'logs');
-else if (action === 'verify' && !value && (!arg || ['claude', 'codex'].includes(arg))) {
+else if (action === 'probe' && !arg && existsSync(portable))
+  console.log('https://example.com/?moli_check=' + randomUUID());
+else if (action === 'proof' && /^[a-f0-9-]{36}$/.test(arg) && !value) {
+  const hit = [mcpReceipt, CC, CX]
+    .flatMap(receipts)
+    .find(
+      (r) =>
+        r.check === arg &&
+        r.ok &&
+        ['WebFetch', 'open'].includes(r.action) &&
+        Date.now() - Date.parse(r.at) < 600000,
+    );
+  if (!hit) throw Error('No successful read for this ID within ten minutes.');
+  console.log('Moli Web Fetch OK', hit.at, hit.ms + ' ms', hit.check);
+} else if (action === 'fetch' && arg && !extra.length) {
+  if (value !== undefined && (!/^\d+$/.test(value) || Number(value) > 0x7fffffff))
+    throw Error('Expected a non-negative character offset up to 2147483647.');
+  console.log(portableRead(arg, Number(value || 0)));
+} else if (action === 'verify' && !value && (!arg || ['claude', 'codex', 'mcp'].includes(arg))) {
   const clients = [];
   if (arg) clients.push(arg);
   else {
     if (project ? existsSync(launcher) : previous.codex) clients.push('codex');
     if (existsSync(mcp)) clients.push('claude');
+    if (existsSync(portable) && (hosts.length || !clients.length)) clients.push('mcp');
   }
   if (!clients.length) throw Error('No installed reader to verify.');
   for (const client of clients) {
@@ -645,13 +835,15 @@ else if (action === 'verify' && !value && (!arg || ['claude', 'codex'].includes(
 } else if ((previous.codex && previous.codex !== config) || (previous.editor && previous.editor !== editor))
   throw Error('Restore the original CODEX_HOME and XDG_CONFIG_HOME before changing the installation.');
 else if (action === 'uninstall' && !arg) uninstall();
+else if (action === 'install' && arg === '--mcp-config' && value && !extra.length && !project)
+  reportInstall(await install('mcp'));
 else if (
   action === 'install' &&
   !extra.length &&
-  (!arg || (arg === '--client' && ['both', 'claude', 'codex'].includes(value)))
+  (!arg || (arg === '--client' && ['both', 'claude', 'codex', 'mcp'].includes(value)))
 )
   reportInstall(await install(value || 'both'));
 else
   throw Error(
-    'Usage: ./install.sh [install [--client codex|claude|both] [--scope project]|status|logs|verify [codex|claude]|uninstall]',
+    'Usage: ./install.sh [install [--client mcp|codex|claude|both] [--scope project]|install --mcp-config FILE|fetch URL [OFFSET]|probe|proof ID|status|logs|verify [mcp|codex|claude]|uninstall]',
   );

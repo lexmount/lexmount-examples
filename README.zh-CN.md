@@ -1,37 +1,28 @@
 # Lexmount 示例库
 
-[English](README.md) · **简体中文**　|　[示例目录](#示例目录) · [参与贡献](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [v0.1.0](https://github.com/lexmount/lexmount-examples/releases/tag/v0.1.0) · [Apache-2.0](LICENSE)
+[English](README.md) · **简体中文**　|　[示例目录](#示例目录) · [参与贡献](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [v0.2.0](https://github.com/lexmount/lexmount-examples/releases/tag/v0.2.0) · [Apache-2.0](LICENSE)
 
 这里收录 [Lexmount](https://browser.lexmount.com) 产品的可运行示例。每个示例都说明如何接入、如何确认生效，以及如何恢复原状。
 
-**全局安装**　已有 Node.js 18+ 和 curl？下载[独立脚本](https://github.com/lexmount/lexmount-examples/releases/download/v0.1.0/moli-web-fetch.sh)，运行 `sh moli-web-fetch.sh`，重开终端后运行 `node ~/.moli-web/setup.mjs verify`。默认搜索由 Moli 读取 DuckDuckGo，无需另配密钥。只想试用可选下方的项目模式。
+**全局安装**　已有 Node.js 18+ 和 curl？下载[独立脚本](https://github.com/lexmount/lexmount-examples/releases/download/v0.2.0/moli-web-fetch.sh)，运行 `sh moli-web-fetch.sh`，重开终端后运行 `node ~/.moli-web/setup.mjs verify`。默认搜索由 Moli 读取 DuckDuckGo，无需另配密钥。只想试用可选下方的项目模式。
 
 ## 示例目录
 
 | 想做什么 | 需要什么 | 入口 |
 | --- | --- | --- |
-| 用 [Moli](https://github.com/lexmount/moli) 让 Claude Code 或 Codex 读取动态页面 | macOS 或 Linux、Node.js 18+、curl，已登录的客户端 | [安装与恢复](moli-web-fetch/README.zh-CN.md) · [54 秒演示](moli-web-fetch/demo.mp4) |
+| 用 [Moli](https://github.com/lexmount/moli) 在任意支持 MCP 或命令行的工具中读网页 | macOS 或 Linux、Node.js 18+、curl | [安装与恢复](moli-web-fetch/README.zh-CN.md) · [54 秒演示](moli-web-fetch/demo.mp4) |
 | 看原版和 Moli 的实际差异 | 浏览器，无需账号 | [八个实例](moli-web-fetch/README.zh-CN.md#八类网页实测) · [交互图](moli-web-fetch/cases.html) |
 | 复现 811 题 Web Extract 评测 | Python 3.11+、uv，实跑还需要模型权限和额度 | [评测指南](moli-web-fetch/benchmark/README.zh-CN.md) |
 
 ## 先试一页
 
-在空目录里执行下列命令。项目模式只在仓库下创建 `.moli-web/`，不改用户配置。如果找不到 Moli，安装器会从官方发行页下载。验证时，每个客户端会发出一次简短的模型请求。
+只需 Node.js 18+ 和 curl，无需登录模型账号。下面的命令只在项目内安装。Moli 会渲染网页，第一条引文的作者应为 **Albert Einstein**。日志中应有本次 `Moli Web Fetch  OK` 和 `open` 回执。最后一条命令卸载示例。
 
 ```sh
 git clone https://github.com/lexmount/lexmount-examples.git
 cd lexmount-examples
-./moli-web-fetch/install.sh install --scope project
-node .moli-web/setup.mjs verify
-```
-
-运行 `./.moli-web/claude` 或 `./.moli-web/codex`，问它一句话。
-
-> 请用网页工具读取 https://quotes.toscrape.com/js/ ，告诉我第一条引文的作者。只用这一页，不要搜索。
-
-预期答案是 **Albert Einstein**。退出客户端后，先核对本次调用时间和 **Moli Web Fetch OK** 回执，再按需卸载。
-
-```sh
+./moli-web-fetch/install.sh install --client mcp --scope project
+node .moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
 node .moli-web/setup.mjs logs
 node .moli-web/setup.mjs uninstall
 ```

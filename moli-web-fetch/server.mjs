@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // MCP server (stdio, no dependencies): reads web pages with a local Moli browser.
 //   --tools fetch          Claude Code: WebFetch calls it for the page and keeps its own paging.
-//   --tools web   Codex: replaces the built-in web tool, so it also pages and searches.
+//   --tools web   Any stdio MCP host: one tool for open, find and search.
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -167,9 +167,9 @@ async function web(a) {
 }
 
 const readOnly = { readOnlyHint: true, openWorldHint: true };
-function toolList(codex) {
+function toolList(unified) {
   const url = { type: 'string', description: 'Full http(s) address of the page' };
-  if (!codex) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
+  if (!unified) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
     inputSchema: { type: 'object', properties: { url }, required: ['url'] }, annotations: readOnly, _meta: { 'anthropic/maxResultSizeChars': 500000 } }];
   return [{ name: 'web', title: 'Moli Web', description: 'Open a supplied URL directly, find text within a URL, or search the web by keyword. No search is needed for a supplied page. Use offset to continue a long page.',
     inputSchema: { type: 'object', properties: {
@@ -181,30 +181,30 @@ function toolList(codex) {
 }
 
 async function main() {
-  const codex = process.argv[process.argv.indexOf('--tools') + 1] === 'web';
+  const unified = process.argv[process.argv.indexOf('--tools') + 1] === 'web';
   const send = (m) => process.stdout.write(JSON.stringify(m) + '\n');
   for await (const line of createInterface({ input: process.stdin })) {
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.id === undefined) continue;
     const ok = (result) => send({ jsonrpc: '2.0', id: m.id, result });
-    if (m.method === 'initialize') ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'moli', version: '0.1.0' } });
+    if (m.method === 'initialize') ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'moli', version: '0.2.0' } });
     else if (m.method === 'ping') ok({});
-    else if (m.method === 'tools/list') ok({ tools: toolList(codex) });
+    else if (m.method === 'tools/list') ok({ tools: toolList(unified) });
     else if (m.method === 'tools/call') (async () => {
       const a = m.params?.arguments || {}, started = Date.now(); let text, isError = false;
-      const provider = codex && a.action === 'search'
+      const provider = unified && a.action === 'search'
         ? searchLabels.get(SEARCH) || 'Web Search'
         : 'Moli Web Fetch';
       try {
-        if (codex && m.params.name === 'web') text = await web(a);
-        else if (!codex && m.params.name === 'web_fetch') text = await readPage(String(a.url || ''));
+        if (unified && m.params.name === 'web') text = await web(a);
+        else if (!unified && m.params.name === 'web_fetch') text = await readPage(String(a.url || ''));
         else throw new Error(`Unknown tool: ${m.params.name}`);
       } catch (e) { isError = true; text = `${provider} failed: ${e.message}`; }
       const status = { provider, ok: !isError, ms: Date.now() - started };
       if (process.env.MOLI_WEB_STATUS) {
         const file = process.env.MOLI_WEB_STATUS, at = new Date().toISOString();
         const log = file + '.' + at.slice(0,10) + '.jsonl';
-        const action = !codex ? 'WebFetch' : ['open','find','search'].includes(a.action) ? a.action : 'invalid';
+        const action = !unified ? 'WebFetch' : ['open','find','search'].includes(a.action) ? a.action : 'invalid';
         const check = /^https:\/\/example\.com\/\?moli_check=([a-f0-9-]{36})$/.exec(typeof a.url === 'string' ? a.url : '')?.[1];
         const line = JSON.stringify({ ...status, at, action, chars:text.length, check }) + '\n';
         try {

@@ -1,37 +1,28 @@
 # Lexmount Examples
 
-**English** · [简体中文](README.zh-CN.md)　|　[Examples](#examples) · [Contribute](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [v0.1.0](https://github.com/lexmount/lexmount-examples/releases/tag/v0.1.0) · [Apache-2.0](LICENSE)
+**English** · [简体中文](README.zh-CN.md)　|　[Examples](#examples) · [Contribute](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [v0.2.0](https://github.com/lexmount/lexmount-examples/releases/tag/v0.2.0) · [Apache-2.0](LICENSE)
 
 Runnable examples for [Lexmount](https://browser.lexmount.com) products. Each guide includes a working setup, an observable result, and a way to undo the change.
 
-**Install for your user** with Node.js 18+ and curl. Download the [standalone installer](https://github.com/lexmount/lexmount-examples/releases/download/v0.1.0/moli-web-fetch.sh), run `sh moli-web-fetch.sh`, reopen the terminal and run `node ~/.moli-web/setup.mjs verify`. By default, Moli searches DuckDuckGo without an extra API key. For a trial, use project mode below.
+**Install for your user** with Node.js 18+ and curl. Download the [standalone installer](https://github.com/lexmount/lexmount-examples/releases/download/v0.2.0/moli-web-fetch.sh), run `sh moli-web-fetch.sh`, reopen the terminal and run `node ~/.moli-web/setup.mjs verify`. By default, Moli searches DuckDuckGo without an extra API key. For a trial, use project mode below.
 
 ## Examples
 
 | Task | Requirements | Try it |
 | --- | --- | --- |
-| Read a JavaScript page in Claude Code or Codex with [Moli](https://github.com/lexmount/moli) | macOS or Linux, Node.js 18+, curl, a signed-in CLI | [Setup and rollback](moli-web-fetch/) · [54-second demo](moli-web-fetch/demo.mp4) |
+| Read a JavaScript page from a shell or stdio MCP host with [Moli](https://github.com/lexmount/moli) | macOS or Linux, Node.js 18+, curl | [Setup and rollback](moli-web-fetch/) · [54-second demo](moli-web-fetch/demo.mp4) |
 | Compare the default reader with Moli | A browser, no credentials | [Eight examples](moli-web-fetch/README.md#eight-worked-examples) · [Interactive HTML](moli-web-fetch/cases.html) |
 | Reproduce the 811-question Web Extract comparison | Python 3.11+, uv, client access and model quota for live runs | [Benchmark guide](moli-web-fetch/benchmark/) |
 
 ## Try one page
 
-Start in a scratch directory. This example creates launchers in `.moli-web/` there and leaves your global settings alone. It uses an installed Moli or downloads the official release. Verification makes a short model request for each detected client.
+No agent account is needed. This project-only example renders a page with JavaScript. Look for **Albert Einstein** as the first author and a new `Moli Web Fetch  OK` receipt for `open`. The last command removes the installation.
 
 ```sh
 git clone https://github.com/lexmount/lexmount-examples.git
 cd lexmount-examples
-./moli-web-fetch/install.sh install --scope project
-node .moli-web/setup.mjs verify
-```
-
-Start `./.moli-web/claude` or `./.moli-web/codex` and ask:
-
-> Read https://quotes.toscrape.com/js/ using the web tool. Who wrote the first quote? Use only that page.
-
-Look for **Albert Einstein** and a fresh **Moli Web Fetch OK** entry. Exit the client before removing the launchers.
-
-```sh
+./moli-web-fetch/install.sh install --client mcp --scope project
+node .moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
 node .moli-web/setup.mjs logs
 node .moli-web/setup.mjs uninstall
 ```
