@@ -1615,6 +1615,7 @@ function card(i){
  '<p class="ex-foot">'+topic[4]+'</p><details><summary>'+L('查看实际动作和完整答案','View recorded actions and answers')+'</summary><pre>'+esc(JSON.stringify({url:d.url,query:d.key,native:n,moli:m},null,2))+'</pre></details></article>'
 }
 function draw(){
+ root.lang=zh?'zh-CN':'en';
  $('h2').textContent=L('八类网页，原版和 Moli 分别读到了什么？','Eight pages through two readers');
  $('[data-language]').textContent=L('English','中文');
  $('.ex-intro').textContent=L('每类选一题，优先展示结果不同或资源开销差异明显的情况。单题解释差异，类别均值涵盖全部题目。所有数字按原版 → Moli 排列。','One case per category, chosen for a clear change in outcome or cost. Category means cover every question, including failures. Figures run from original to Moli.');

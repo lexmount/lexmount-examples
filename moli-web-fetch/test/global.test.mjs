@@ -4,6 +4,7 @@ import {
   chmodSync,
   statSync,
   realpathSync,
+  readdirSync,
   symlinkSync,
   mkdtempSync,
   mkdirSync,
@@ -322,7 +323,9 @@ if(process.argv[2]==='app-server'){
     if(method!=='config/read'||params?.cwd!==process.cwd())process.exit(2);
     const local=params.cwd+'/.codex/config.toml';
     const web_search=fs.existsSync(local) && local!==fs.realpathSync(process.env.HOME)+'/.codex/config.toml'?JSON.parse(fs.readFileSync(local,'utf8').split('=')[1]):get('web_search');
-    console.log(JSON.stringify({id,result:{config:{web_search,mcp_servers:{moli}}}}));
+    const override=JSON.parse(process.env.TEST_SERVER_OVERRIDE||'{}');
+    const mcp_servers=override===null?{}:{moli:{...moli,...override}};
+    console.log(JSON.stringify({id,result:{config:{web_search,mcp_servers}}}));
   });
 } else if(!${skip}) {
   fs.writeFileSync("request-started","1");
@@ -423,6 +426,7 @@ SCRIPT
     }
     failWrite(join(realpathSync(cwd), '.moli-web', 'install.json'), cwd, args, { PATH: home });
     assert.ok(!existsSync(dir));
+    assert.deepEqual(readdirSync(cwd), []);
   }
   const retry = spawnSync(
     process.execPath,
@@ -499,4 +503,26 @@ test('a new Bash home supports login and non-login terminals and restores both',
   }
   assert.equal(run('uninstall').status, 0);
   for (const file of ['.bash_profile', '.bashrc']) assert.ok(!existsSync(join(home, file)));
+});
+
+test('verification stops before requesting a model if the effective server is missing, optional or redirected', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'codex').status, 0);
+  configuredCodex(home);
+  for (const change of [
+    null,
+    { enabled: false },
+    { required: false },
+    { args: ['other.mjs', '--tools', 'web'] },
+    { env: { MOLI_WEB_STATUS: '/different/status.json' } },
+  ]) {
+    const result = spawnSync(process.execPath, [join(home, '.moli-web/setup.mjs'), 'verify', 'codex'], {
+      cwd: home,
+      encoding: 'utf8',
+      env: { HOME: home, PATH: home + ':' + process.env.PATH, TEST_SERVER_OVERRIDE: JSON.stringify(change) },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /required Moli web server/);
+    assert.ok(!existsSync(join(home, 'request-started')));
+  }
 });
