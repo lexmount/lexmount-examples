@@ -4,6 +4,8 @@ Both entry points use the same offline report. Switch between mean, P50 and P95,
 
 **English** · [简体中文](README.zh-CN.md)
 
+[Per-query measurements](web-extract-811.csv) cover both agent pairs on 811 questions. A pass requires a correct answer and evidence of reading the supplied page. The `structured` field only indicates a JSON object.
+
 Run the comparison from a terminal without an editor, existing chat or global agent configuration. Live runs consume model quota and read changing websites. For recorded results, use the offline bundle below.
 
 ## Compare readers on a supplied URL

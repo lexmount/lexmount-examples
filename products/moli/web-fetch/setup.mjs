@@ -204,8 +204,8 @@ ${end}
 }
 const searchBlock = begin + '\nweb_search = "disabled"\n' + end + '\n';
 const requested = process.env.MOLI_SEARCH_PROVIDER;
-if (action === 'install' && requested && !['off', 'moli'].includes(requested))
-  throw Error('Invalid MOLI_SEARCH_PROVIDER. Use moli or off.');
+if (action === 'install' && requested && !['off', 'moli', 'openai'].includes(requested))
+  throw Error('Invalid MOLI_SEARCH_PROVIDER. Use moli, openai or off.');
 function originalConfig() {
   const raw = read(config);
   if (!raw.includes(begin) && !raw.includes(end) && !existsSync(state)) return raw;
@@ -291,7 +291,7 @@ function searchAssignment(text) {
 }
 async function codexProvider() {
   if (requested) return requested;
-  if (previous.codexSearch === 'off') return 'off';
+  if (previous.codexSearch === 'off' || previous.codexSearch === 'openai') return previous.codexSearch;
   // Let Codex decide which project layers are trusted, including parent directories.
   if (project) {
     const cli = has('codex');
@@ -302,6 +302,7 @@ async function codexProvider() {
   return searchAssignment(originalConfig())?.mode === 'disabled' ? 'off' : 'moli';
 }
 function codexOn(moli, provider) {
+  const envVars = provider === 'openai' ? ['MOLI_OPENAI_API_KEY'] : [];
   if (project) {
     const options = {
       web_search: 'disabled',
@@ -312,7 +313,7 @@ function codexOn(moli, provider) {
       'mcp_servers.moli.env.MOLI_BINARY': moli,
       'mcp_servers.moli.env.MOLI_WEB_STATUS': CX,
       'mcp_servers.moli.env.MOLI_SEARCH_PROVIDER': provider,
-      'mcp_servers.moli.env_vars': [],
+      'mcp_servers.moli.env_vars': envVars,
     };
     const flags = Object.entries(options)
       .map(([k, v]) => '-c ' + quote(k + '=' + q(v)))
@@ -336,7 +337,7 @@ required = true
 command = ${q(node)}
 args = [${q(join(DIR, 'server.mjs'))}, "--tools", "web"]
 env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)}, MOLI_SEARCH_PROVIDER = ${q(provider)} }
-env_vars = []
+env_vars = ${q(envVars)}
 omit_tools_from = ["deferred"]
 ${end}\n`;
   save(
@@ -504,6 +505,7 @@ const receipts = (f) =>
     });
 const searchMessage = {
   off: 'Search disabled. Moli Web Fetch provides open and find only.',
+  openai: 'OpenAI Web Search (MOLI_OPENAI_API_KEY). Moli handles open and find. Native web disabled.',
   moli: 'Moli search via DuckDuckGo. Native web disabled.',
 };
 function show(history) {
@@ -926,7 +928,7 @@ else if (action === 'proof' && /^[a-f0-9-]{36}$/.test(arg) && !value) {
   throw Error('Restore the original CODEX_HOME and XDG_CONFIG_HOME before changing the installation.');
 else if (action === 'uninstall' && !arg) uninstall();
 else if (refresh) {
-  // Older Codex profiles kept native web enabled or delegated search to a separate API.
+  // Only legacy native profiles still need to switch off the built-in web tool.
   const runtime = ['server.mjs', 'setup.mjs'].map(name => join(DIR, name));
   const spec = JSON.parse(read(portable)).mcpServers?.moli;
   if (!Array.isArray(previous.hosts) || spec?.args?.[0] !== runtime[0] ||
@@ -935,7 +937,7 @@ else if (refresh) {
   if (previous.codex) originalConfig();
   if (previous.editor) editorText();
   const migrate = (project ? existsSync(launcher) : previous.codex) &&
-    (['native', 'openai'].includes(previous.codexSearch) || (requested && requested !== previous.codexSearch));
+    (previous.codexSearch === 'native' || (requested && requested !== previous.codexSearch));
   const provider = migrate ? await codexProvider() : previous.codexSearch;
   if (migrate) {
     if (!spec.env?.MOLI_BINARY || (project && !lstatSync(launcher).isFile()))

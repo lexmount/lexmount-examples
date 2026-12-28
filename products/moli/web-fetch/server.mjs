@@ -2,6 +2,7 @@
 // MCP server (stdio, no dependencies): reads web pages with a local Moli browser.
 //   --tools fetch          Claude Code: WebFetch calls it for the page and keeps its own paging.
 //   --tools web   Any stdio MCP host: open and find, with optional keyword search.
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { readdirSync, renameSync, existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,8 @@ import { join, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MOLI = process.env.MOLI_BINARY || 'moli';
-const externalSearch = process.env.MOLI_SEARCH_PROVIDER === 'moli';
+const openai = process.env.MOLI_SEARCH_PROVIDER === 'openai';
+const externalSearch = openai || process.env.MOLI_SEARCH_PROVIDER === 'moli';
 const PAGE_CHARS = 20000;
 const CACHE_MS = 15 * 60 * 1000;
 const CHALLENGE = /making sure you.{0,3}re not a bot|正在确认你是不是机器人|verifying visitor request|just a moment\.\.\.|checking your browser|verify you are human|complete the following challenge/i;
@@ -125,6 +127,33 @@ function results(markdown) {
   return [...hits.values()].join('\n\n');
 }
 
+// Same standalone search request as the Codex search client. Never send
+// conversation history, page content or the host's ambient API key.
+async function searchOpenAI(query) {
+  const key = process.env.MOLI_OPENAI_API_KEY?.trim();
+  if (!key) throw Error('Set MOLI_OPENAI_API_KEY in the environment that starts Codex and restart it.');
+  let response;
+  try {
+    response = await fetch('https://api.openai.com/v1/alpha/search', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: randomUUID(), model: 'gpt-6-luna', commands: { search_query: [{ q: query }] },
+        settings: { external_web_access: true }, max_output_tokens: 1800,
+      }),
+    });
+  } catch {
+    throw Error('Could not reach OpenAI search.');
+  }
+  if (!response.ok) throw Error('OpenAI search returned HTTP ' + response.status);
+  const data = await response.json().catch(() => null);
+  // Private citation handles do not resolve in an MCP session.
+  const links = typeof data?.output === 'string'
+    ? data.output.replace(/\uE200cite\uE202[^\uE201]*\uE201/g, '').trim() : '';
+  if (!links) throw Error('OpenAI returned no search results.');
+  return links;
+}
+
 const supplied = value => value !== undefined && value !== null;
 
 async function web(a) {
@@ -132,6 +161,7 @@ async function web(a) {
     if (!externalSearch) throw new Error('Search is not provided by this reader. Install with MOLI_SEARCH_PROVIDER=moli to enable search.');
     if (typeof a.query !== 'string' || !a.query.trim() || a.url || a.find || supplied(a.offset))
       throw new Error('Search requires a query only.');
+    if (openai) return searchOpenAI(a.query.trim());
     const url = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(a.query.trim());
     const r = await moliMarkdown(url, 'done', 15000);
     if (r.code !== 0) throw new Error(reason(r));
@@ -149,7 +179,7 @@ function toolList(unified) {
   if (!unified) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
     inputSchema: { type: 'object', properties: { url }, required: ['url'] }, annotations: readOnly, _meta: { 'anthropic/maxResultSizeChars': 500000 } }];
   return [{ name: 'web', title: 'Moli Web Fetch', description: 'Use this browser for every URL open and find, including JavaScript pages and URLs from search results. Use offset to continue a long page.' +
-    (externalSearch ? ' Search DuckDuckGo by keyword only when needed.' : ' Keyword search is disabled.'),
+    (openai ? ' Search OpenAI by keyword only when needed.' : externalSearch ? ' Search DuckDuckGo by keyword only when needed.' : ' Keyword search is disabled.'),
     inputSchema: { type: 'object', properties: {
       action: { type: 'string', enum: externalSearch ? ['open', 'find', 'search'] : ['open', 'find'] }, url,
       find: { type: 'string', description: 'Text to locate on the page (find only)' },
@@ -167,13 +197,13 @@ async function main() {
     const ok = (result) => send({ jsonrpc: '2.0', id: m.id, result });
     if (m.method === 'initialize') ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       ...(unified && !externalSearch ? { instructions: 'Use moli web for open and find. Keyword search is disabled.' } : {}),
-      serverInfo: { name: 'moli', title: 'Moli Web Fetch', version: '0.4.0' } });
+      serverInfo: { name: 'moli', title: 'Moli Web Fetch', version: '0.5.0' } });
     else if (m.method === 'ping') ok({});
     else if (m.method === 'tools/list') ok({ tools: toolList(unified) });
     else if (m.method === 'tools/call') (async () => {
       const a = m.params?.arguments || {}, started = Date.now(); let text, isError = false;
       const provider = unified && a.action === 'search'
-        ? (externalSearch ? 'Moli Web Search' : 'Web Search')
+        ? (openai ? 'OpenAI Web Search' : externalSearch ? 'Moli Web Search' : 'Web Search')
         : 'Moli Web Fetch';
       try {
         if (unified && m.params.name === 'web') text = await web(a);

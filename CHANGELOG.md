@@ -1,5 +1,10 @@
 # Changelog · 版本记录
 
+## 0.5.0 — 2026-12-28
+
+- Moli searches DuckDuckGo by default. With an OpenAI project key you can route just keyword searches to OpenAI. The report now shows pass rates without bars and includes per-query data for four agent configurations.
+- Moli 默认用 DuckDuckGo 搜索。配置 OpenAI 项目密钥后，可单独切换关键词搜索。报告去掉了通过率进度条，并提供四组逐题数据。
+
 ## 0.4.0 — 2026-12-28
 
 - Codex now disables native web. The `moli.web` tool opens URLs, finds text and searches DuckDuckGo without an extra model or API key. Updates migrate the previous native and OpenAI modes. Use `off` for URL-only access.

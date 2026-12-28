@@ -758,6 +758,7 @@ test('Codex reports the installed search mode on install and status', (t) => {
     [undefined, /DuckDuckGo/],
     ['off', /search disabled/i],
     ['moli', /DuckDuckGo/],
+    ['openai', /OpenAI Web Search/],
   ]) {
     const {run} = fixture(t, mode ? {MOLI_SEARCH_PROVIDER: mode} : {});
     for (const result of [run('install', '--client', 'codex'), run('status')]) {
@@ -819,8 +820,10 @@ for (const provider of ['native', 'openai']) {
       assert.equal(r.status,0,r.stderr);
       const active=readFileSync(config,'utf8');
       assert.match(active,/^web_search = "disabled"$/m);
-      assert.match(active,/MOLI_SEARCH_PROVIDER = "moli"/);
-      assert.doesNotMatch(active,/web_search = "live"|API_KEY/);
+      const expected = provider === 'native' ? 'moli' : 'openai';
+      assert.ok(active.includes('MOLI_SEARCH_PROVIDER = "' + expected + '"'));
+      assert.equal(active.includes('["MOLI_OPENAI_API_KEY"]'), provider === 'openai');
+      assert.doesNotMatch(active,/web_search = "live"/);
     }
     assert.equal(run('uninstall').status,0);
     assert.equal(readFileSync(config,'utf8'),original);
@@ -880,4 +883,30 @@ test('explicit search changes on update apply to all registered readers or none'
   assert.deepEqual(modes(),['off','off','off']);
   assert.equal(run('verify','mcp').status,0);
   assert.ok(!existsSync(join(home,'.codex/config.toml')));
+});
+
+test('Codex can opt into OpenAI and switch back without persisting the secret', t => {
+  for (const project of [false,true]) {
+    const {home,config} = fixture(t);
+    const cwd = join(home,'work');
+    mkdirSync(cwd);
+    const setup = fileURLToPath(new URL('../setup.mjs',import.meta.url));
+    const dir = join(project ? cwd : home, '.moli-web');
+    const settings = project ? join(dir,'codex') : config;
+    for (const provider of ['openai',undefined,'moli','off']) {
+      const env = {HOME:home,PATH:home+':'+process.env.PATH,MOLI_OPENAI_API_KEY:'private-test-value'};
+      if (provider) env.MOLI_SEARCH_PROVIDER=provider;
+      const args = [setup,'install',...(project?['--scope','project']:[])];
+      if (!existsSync(dir)) args.push('--client','codex');
+      const result = spawnSync(process.execPath,args,{env,cwd,encoding:'utf8'});
+      assert.equal(result.status,0,result.stderr);
+      const text=readFileSync(settings,'utf8');
+      assert.match(text,/web_search\s*=\s*"disabled"/);
+      assert.ok(text.includes('MOLI_SEARCH_PROVIDER='+JSON.stringify(provider||'openai')) ||
+        text.includes('MOLI_SEARCH_PROVIDER = '+JSON.stringify(provider||'openai')));
+      assert.equal(text.includes('["MOLI_OPENAI_API_KEY"]'),!provider || provider==='openai');
+      for (const path of [settings,join(dir,'mcp.json'),join(dir,'install.json')])
+        assert.doesNotMatch(readFileSync(path,'utf8')+result.stdout+result.stderr,/private-test-value/);
+    }
+  }
 });
