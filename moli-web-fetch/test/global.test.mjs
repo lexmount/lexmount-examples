@@ -496,10 +496,10 @@ test('a new Bash home supports login and non-login terminals and restores both',
   for (const file of ['.bash_profile', '.bashrc']) {
     const check = spawnSync(
       '/bin/bash',
-      ['--noprofile', '--norc', '-c', 'source "$1"; type -t claude', 'check', join(home, file)],
+      ['--noprofile', '--norc', '-c', 'source "$1"; command -v claude', 'check', join(home, file)],
       { env },
     );
-    assert.equal(check.stdout.toString().trim(), 'function');
+    assert.equal(check.stdout.toString().trim(), join(home, '.moli-web/shims/claude'));
   }
   assert.equal(run('uninstall').status, 0);
   for (const file of ['.bash_profile', '.bashrc']) assert.ok(!existsSync(join(home, file)));
@@ -525,4 +525,32 @@ test('verification stops before requesting a model if the effective server is mi
     assert.match(result.stderr, /required Moli web server/);
     assert.ok(!existsSync(join(home, 'request-started')));
   }
+});
+
+test('a child process in a non-editor host uses the same reader, and CLI maintenance stays native', t => {
+  const { home, run, settings } = fixture(t);
+  rmSync(join(settings, '..'), { recursive:true });
+  writeFileSync(join(home,'claude'), '#!/bin/sh\nprintf "%s\\n" "$CLAUDE_CODE_WEBFETCH_MCP_TOOL" "$@"\n');
+  const env = { HOME: home, PATH: home + ':' + process.env.PATH };
+  const host = () => spawnSync('/bin/bash', ['-c',
+    '[ ! -f "$HOME/.zshrc" ] || . "$HOME/.zshrc"; exec "$1" -c \'exec claude -p hello\'', 'host','/bin/sh'
+  ], {env, encoding:'utf8'});
+  assert.equal(run('install', '--client', 'claude').status, 0);
+  assert.ok(!existsSync(settings));
+  const call = host();
+  assert.equal(call.status, 0, call.stderr);
+  assert.match(call.stdout, /"tool":"web_fetch".*--mcp-config=.*claude-mcp.json.*-p\nhello/s);
+  const info = spawnSync('/bin/bash',['-c','. "$HOME/.zshrc"; exec claude --version'],{env,encoding:'utf8'});
+  assert.equal(info.stdout, '\n--version\n');
+  assert.equal(run('uninstall').status, 0);
+  assert.equal(host().stdout, '\n-p\nhello\n');
+});
+
+test('an interrupted PATH launcher installation leaves the original CLI usable and can retry', t => {
+  const { home, failWrite, run } = fixture(t);
+  failWrite(join(home, '.moli-web/shims/claude'));
+  assert.ok(!existsSync(join(home, '.zshrc')));
+  const retry = run('install');
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(run('uninstall').status, 0);
 });

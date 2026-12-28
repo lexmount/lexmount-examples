@@ -1,8 +1,10 @@
 # Lexmount Examples
 
-**English** · [简体中文](README.zh-CN.md)　|　[Examples](#examples) · [Contribute](CONTRIBUTING.md) · [Changes](CHANGELOG.md)
+**English** · [简体中文](README.zh-CN.md)　|　[Examples](#examples) · [Contribute](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [v0.1.0](https://github.com/lexmount/lexmount-examples/releases/tag/v0.1.0) · [Apache-2.0](LICENSE)
 
 Runnable examples for [Lexmount](https://browser.lexmount.com) products. Each guide includes a working setup, an observable result, and a way to undo the change.
+
+**Install for your user** with Node.js 18+ and curl. Download the [standalone installer](https://github.com/lexmount/lexmount-examples/releases/download/v0.1.0/moli-web-fetch.sh), run `sh moli-web-fetch.sh`, reopen the terminal and run `node ~/.moli-web/setup.mjs verify`. By default, Moli searches DuckDuckGo without an extra API key. For a trial, use project mode below.
 
 ## Examples
 

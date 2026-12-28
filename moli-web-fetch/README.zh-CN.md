@@ -40,19 +40,20 @@ node ~/.moli-web/setup.mjs logs
 | 入口 | 生效条件和排查方法 |
 | --- | --- |
 | Codex | 安装器在当前 `CODEX_HOME` 中关闭原生 `web_search`，将 Moli MCP 设为必需。验证会读取当前目录的实际配置。若原生工具仍开启，检查项目的 `.codex/config.toml`、配置档和启动参数。 |
-| Claude Code | Bash 或 Zsh 的启动函数同时传入 `CLAUDE_CODE_WEBFETCH_MCP_TOOL` 和 `--mcp-config`。用 `type claude` 检查。脚本可直接执行 `~/.moli-web/claude-wrapper`。此变量未公开承诺兼容，升级后请复验。 |
+| Claude Code | 安装器把通用启动器放到 Bash 和 Zsh 的 PATH 前面。它同时传入 `CLAUDE_CODE_WEBFETCH_MCP_TOOL` 和 `--mcp-config`。用 `command -v claude` 检查，路径应为 `~/.moli-web/shims/claude`。此变量未公开承诺兼容，升级后请复验。 |
 | VS Code 中的 Claude Code | 安装器会为已有的默认用户目录配置启动器。其他配置档需将 `claudeCode.claudeProcessWrapper` 指向 `~/.moli-web/claude-vscode` 的绝对路径，重新加载窗口，在扩展里实际读一页并核对日志。 |
 
 Claude Code 继续用自身的 WebFetch 处理 Markdown，WebSearch 保持原样。Codex 的同一个 `web` 工具提供 `open`、`find`、`search`。前两项直接用 Moli，无需搜索密钥。页面内查找不发起网络搜索。
 
-需要搜索时，按需选择启动命令。默认使用 OpenAI 的独立搜索接口，需要有权限的项目密钥，仅登录 Codex 不够。该接口仍在试用阶段，可能另收费。也可用 Moli 读取 DuckDuckGo，可能遇到限流。
+**无需安装 Skill 或插件。** 从新终端启动的脚本和其他程序，只要通过继承的 PATH 查找 `claude`，就能使用同一入口。若宿主自带 Claude 二进制或直接指定了路径，请将它的 Claude 可执行文件设为 `~/.moli-web/shims/claude` 的绝对路径。无法修改启动方式的宿主不在覆盖范围内。VS Code 扩展有自己的二进制，所以安装器单独处理它。接入后，模型仍会自行决定是否需要读网页。
+
+默认搜索由 Moli 读取 DuckDuckGo，无需额外密钥，可能受到限流。安装器不会读取 Codex 登录令牌。要改用 OpenAI 独立搜索接口，可在启动前指定有权限的项目密钥。该接口仍在试用阶段，可能另收费。
 
 ```sh
 MOLI_OPENAI_API_KEY="$OPENAI_API_KEY" codex
-MOLI_SEARCH_PROVIDER=moli codex
 ```
 
-搜索失败时会返回错误，不自动切换服务。集成本身不额外启动模型，当前模型仍要处理工具返回的内容。
+已配置专用密钥时会沿用 OpenAI。显式设置 `MOLI_SEARCH_PROVIDER=moli` 或 `openai` 优先。搜索失败时不自动切换服务。集成本身不额外启动模型，当前模型仍要处理工具返回的内容。
 
 ## 八类网页实测
 

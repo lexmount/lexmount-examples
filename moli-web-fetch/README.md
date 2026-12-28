@@ -10,7 +10,7 @@
 
 > Run node ~/.moli-web/setup.mjs uninstall to restore my previous settings, keep unrelated edits, check that the Moli hooks are gone, and tell me which clients to restart.
 
-[Watch the 54-second demo](demo.mp4) · [Eight worked examples](#eight-worked-examples) · [Open the full comparison](https://yours.lexmount.cn/artifact-site/s/Z6SAFdm1cU9t) (internal)
+[Watch the 54-second demo](demo.mp4) · [Eight worked examples](#eight-worked-examples) · [Standalone installer](https://github.com/lexmount/lexmount-examples/releases/download/v0.1.0/moli-web-fetch.sh)
 
 ## Choose where it runs
 
@@ -38,7 +38,7 @@ To test just one client, append `codex` or `claude` to `verify`. Repeat in proje
 | Where you work | What activates Moli | If verification fails |
 | --- | --- | --- |
 | Codex | The installer sets `web_search = "disabled"` and registers the required Moli MCP server in the active Codex home. | Check `CODEX_HOME`, the active profile and the project’s `.codex/config.toml`. Remove conflicting overrides you own. Ask the administrator about managed restrictions. |
-| Claude Code in Bash or Zsh | The shell function passes both the environment variable and the MCP file at startup. | Check `type claude` in a new terminal. For scripts or shells that skip startup files, use `~/.moli-web/claude-wrapper` directly. |
+| Claude Code in Bash or Zsh | The PATH launcher passes both the environment variable and the MCP file at startup. | Check that `command -v claude` in a new terminal points to `~/.moli-web/shims/claude`. |
 | Claude Code in VS Code | The default user profile launches the extension binary through `~/.moli-web/claude-vscode`. | Check `claudeCode.claudeProcessWrapper` in the active profile. Use the full path to the editor wrapper, reload the window and test inside the extension. |
 
 Environment variables alone do not switch either client. On Claude Code 2.1.357, a user MCP connection and a variable in settings could leave WebFetch on the built-in reader. Codex verification reads the effective configuration for the current directory and fails if native web is still enabled, even if Moli is available. It checks the standard CLI launch. Explicit CLI flags and separate editor profiles need their own checks.
@@ -51,18 +51,19 @@ For a page-specific question, try “Open this URL and use only what the page sa
 
 Codex uses one `web` tool. It opens a supplied URL directly. Both `open` and `find` use Moli, regardless of the search setting. No search key is needed for either action.
 
-To search, choose one command in the terminal that starts Codex. The first uses an official OpenAI project key already in your environment. The second uses Moli to read DuckDuckGo results.
+**No skill or plugin is required.** Scripts and other hosts that inherit PATH and invoke `claude` by name use the same launcher. If a host uses a fixed executable, set its Claude executable to the absolute path of `~/.moli-web/shims/claude`. Hosts that cannot change their bundled executable may bypass the integration. VS Code needs a separate adapter for its bundled CLI. The model still decides when to use a web tool.
+
+By default, Moli reads DuckDuckGo results. No extra API key is needed. The integration never reads Codex login tokens. To opt into the separate OpenAI search endpoint, start Codex with a dedicated project key.
 
 ```sh
 MOLI_OPENAI_API_KEY="$OPENAI_API_KEY" codex
-MOLI_SEARCH_PROVIDER=moli codex
 ```
 
-The default provider is `openai`. To make your choice persistent, set the corresponding variable in your shell environment. The installer saves only variable names. If search fails, Codex gets an error. A query never moves to a different provider automatically.
+Existing dedicated keys keep OpenAI search active. An explicit `MOLI_SEARCH_PROVIDER=moli` or `openai` takes precedence. A failed query never goes to a second provider automatically.
 
 ## Eight worked examples
 
-[Download the interactive comparison](cases.html) and open it in a browser to switch between Codex process, Codex child and Claude Code. Each example shows the category average, the recorded calls, the output and the time and token costs for one question. The [full report](https://yours.lexmount.cn/artifact-site/s/Z6SAFdm1cU9t#examples) also links each ranking to its example.
+[Download the interactive comparison](cases.html) and open it in a browser to switch between Codex process, Codex child and Claude Code. Each example shows the category average, the recorded calls, the output and the time and token costs for one question.
 
 These cases highlight differences in answers or cost. Use the category figures to judge typical performance. Time includes failed attempts.
 
@@ -133,7 +134,7 @@ To distribute a standalone installer without repository access, run `node bundle
 
 ## How it works
 
-**Claude Code** starts with `CLAUDE_CODE_WEBFETCH_MCP_TOOL` and `--mcp-config` through a shell function in Bash or Zsh. WebFetch requests Markdown from the local MCP server. Claude keeps its reader, pagination and WebSearch. The installer also sets the Claude process wrapper in VS Code’s default user settings if its user directory exists. Direct binary launches, other editors and custom profiles can bypass these hooks. The launch variable is undocumented and version-sensitive.
+**Claude Code** starts with `CLAUDE_CODE_WEBFETCH_MCP_TOOL` and `--mcp-config` through a launcher on PATH. WebFetch requests Markdown from the local MCP server. Claude keeps its reader, pagination and WebSearch. The installer also sets the Claude process wrapper in VS Code’s default user settings if its user directory exists. Direct binary launches, other editors and custom profiles can bypass these hooks. The launch variable is undocumented and version-sensitive.
 
 **Codex** lets you [configure web access](https://developers.openai.com/codex/config-reference/) as a whole. The installer disables the built-in web tool and registers the local MCP tool `moli.web` as required. A failed MCP startup stops the CLI. Clients must read the same `CODEX_HOME`. A project setting, command-line override or managed policy can change the effective configuration. Your current agent chooses an action each time. A research task can take several calls. The integration never launches another agent or model to search.
 

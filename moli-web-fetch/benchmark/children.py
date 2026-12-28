@@ -366,7 +366,7 @@ def main():
             parent=PARENT,
             child=MODEL,
             batch=args.batch,
-            search=os.getenv("MOLI_SEARCH_PROVIDER") or "openai",
+            search=os.getenv("MOLI_SEARCH_PROVIDER") or ("openai" if os.getenv("MOLI_OPENAI_API_KEY") else "moli"),
             server=digest(SERVER.read_bytes()),
             versions=[
                 subprocess.check_output([x, "--version"], text=True).strip()

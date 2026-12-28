@@ -7,7 +7,9 @@ out=${2:-results/pages}
 if [ "${OFFLINE:-0}" != 1 ]; then
     : "${OPENAI_API_KEY:?Set an official OpenAI project key for Claude Code}"
     ./openai.sh --client claude --jobs "${CLAUDE_JOBS:-1}" --limit "$limit" --out "$out/raw"
-    export MOLI_OPENAI_API_KEY="${MOLI_OPENAI_API_KEY:-$OPENAI_API_KEY}"
+    if [ "${MOLI_SEARCH_PROVIDER:-}" = openai ]; then
+        export MOLI_OPENAI_API_KEY="${MOLI_OPENAI_API_KEY:-$OPENAI_API_KEY}"
+    fi
     unset OPENAI_API_KEY
     uv run run.py --client codex --codex-control page --jobs "${CODEX_JOBS:-1}" --limit "$limit" --out "$out/raw"
     uv run children.py --url-only --limit "$limit" --jobs "${CHILD_JOBS:-1}" --out "$out/child"

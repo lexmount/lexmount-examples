@@ -91,6 +91,11 @@ def private_codex_home(home):
 
 def command(client, arm, binary, log, control=None):
     env = dict(os.environ)
+    # Start the actual client for both arms, even after a user-wide installation.
+    env["PATH"] = os.pathsep.join(
+        folder for folder in os.get_exec_path()
+        if not Path(folder).resolve().as_posix().endswith(("/.moli-web/shims", "/.moli-web"))
+    )
     for name in ("CLAUDE_CODE_WEBFETCH_MCP_TOOL", "CLAUDE_CODE_WEB_FETCH_AGENT", "MOLI_WEB_LOG",
                  "MOLI_ALLOW_PRIVATE", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
         env.pop(name, None)
@@ -273,7 +278,7 @@ def main():
                 parser.error("Set MOLI_BINARY to a Moli executable")
             versions = {x: subprocess.check_output([x, "--version"], text=True).strip()
                         for x in [client, "node", binary]}
-            config = dict(search=os.getenv("MOLI_SEARCH_PROVIDER") or "openai", control=args.codex_control, versions=versions, model=MODEL, server=digest(SERVER.read_bytes()),
+            config = dict(search=os.getenv("MOLI_SEARCH_PROVIDER") or ("openai" if os.getenv("MOLI_OPENAI_API_KEY") else "moli"), control=args.codex_control, versions=versions, model=MODEL, server=digest(SERVER.read_bytes()),
                           runner=digest(Path(__file__).read_bytes()), dataset=DATA_HASH, scorer=SCORER_HASH)
             manifest = out / (client + "-config.json")
             if manifest.exists() and json.loads(manifest.read_text()) != config:

@@ -7,6 +7,13 @@ import run
 
 
 class Benchmark(unittest.TestCase):
+    def test_both_arms_start_the_unwrapped_cli(self):
+        path = "/home/user/.moli-web/shims:/bin:/tmp/project/.moli-web:/usr/bin"
+        with patch.dict(os.environ, PATH=path):
+            for arm in ("native", "moli"):
+                _, env = run.command("claude", arm, "/bin/moli", Path("calls"))
+                self.assertEqual(env["PATH"], "/bin:/usr/bin")
+
     def test_installed_override_does_not_leak_into_control(self):
         with patch.dict(os.environ, CLAUDE_CODE_WEBFETCH_MCP_TOOL="other", MOLI_WEB_LOG="old"):
             for arm in ("native", "moli"):

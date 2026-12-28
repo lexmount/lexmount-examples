@@ -11,7 +11,7 @@ import { join, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MOLI = process.env.MOLI_BINARY || 'moli';
-const SEARCH = process.env.MOLI_SEARCH_PROVIDER || 'openai';
+const SEARCH = process.env.MOLI_SEARCH_PROVIDER || (process.env.MOLI_OPENAI_API_KEY ? 'openai' : 'moli');
 const searchKey = process.env.MOLI_OPENAI_API_KEY;
 const PAGE_CHARS = 20000;
 const CACHE_MS = 15 * 60 * 1000;
