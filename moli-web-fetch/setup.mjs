@@ -309,6 +309,25 @@ function hostConfig(file) {
     throw Error('Expected an mcpServers object in ' + file);
   return { raw, data };
 }
+// The JSON is already validated. Keep unrelated text byte-for-byte, including
+// large numeric IDs. Quoted strings, including escaped keys, are single tokens.
+function member(raw, objectStart, key) {
+  let depth = 0, found;
+  for (const token of raw.slice(objectStart).matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]]/g)) {
+    const s = token[0], at = objectStart + token.index;
+    if (s.startsWith('"')) {
+      if (depth !== 1 || JSON.parse(s) !== key) continue;
+      const prefix = raw.slice(at + s.length).match(/^\s*:\s*(?=\{)/);
+      if (prefix) found = { start: at, value: at + s.length + prefix[0].length };
+    } else if (s === '{' || s === '[') depth++;
+    else {
+      depth--;
+      if (!depth) break;
+      if (depth === 1 && found) return { ...found, end: at + 1 };
+    }
+  }
+  throw Error('Cannot locate JSON property ' + key);
+}
 function planHost(file, spec) {
   if (file === DIR || file.startsWith(DIR + '/') || !file.endsWith('.json'))
     throw Error('Choose a separate MCP JSON file.');
@@ -323,24 +342,16 @@ function planHost(file, spec) {
     created: prior?.created ?? !existsSync(file),
     addedMap: prior?.addedMap ?? !data.mcpServers,
   };
-  // Insert a reversible fragment. Never copy host secrets into an installation backup.
-  let next;
+  const root = raw.indexOf('{');
+  const map = data.mcpServers ? member(raw, root, 'mcpServers').value : root;
+  let next = raw;
   if (server !== undefined) {
-    if (isDeepStrictEqual(server, spec)) next = raw;
-    else {
-      next = raw.replace(q(server), () => q(spec));
-      if (next === raw) {
-        data.mcpServers.moli = spec;
-        next = JSON.stringify(data, null, 2) + '\n';
-      }
-    }
+    const { value, end } = member(raw, map, 'moli');
+    if (!isDeepStrictEqual(server, spec)) next = raw.slice(0, value) + q(spec) + raw.slice(end);
   } else {
-    const marker = data.mcpServers ? /"mcpServers"\s*:\s*\{/ : /^\s*\{/;
     const fragment = data.mcpServers ? '"moli":' + q(spec) : '"mcpServers":' + q({ moli: spec });
-    next = raw.replace(
-      marker,
-      (m) => m + fragment + (Object.keys(data.mcpServers || data).length ? ',' : ''),
-    );
+    const comma = Object.keys(data.mcpServers || data).length ? ',' : '';
+    next = raw.slice(0, map + 1) + fragment + comma + raw.slice(map + 1);
   }
   data.mcpServers ??= {};
   data.mcpServers.moli = spec;
@@ -355,18 +366,17 @@ function restoreHost({ file, spec, created, addedMap }) {
   delete data.mcpServers.moli;
   const removeMap = addedMap && !Object.keys(data.mcpServers).length;
   if (removeMap) delete data.mcpServers;
-  const fragment = removeMap ? '"mcpServers":' + q({ moli: spec }) : '"moli":' + q(spec);
-  const next = raw.replace(fragment + ',', '').replace(fragment, '');
-  let exact = false;
-  try {
-    exact = isDeepStrictEqual(JSON.parse(next), data);
-  } catch {
-    /* Host reformatted the file. */
-  }
+  const map = member(raw, raw.indexOf('{'), 'mcpServers');
+  const { start, end } = removeMap ? map : member(raw, map.value, 'moli');
+  let before = raw.slice(0, start), after = raw.slice(end);
+  if (/^\s*,/.test(after)) after = after.replace(/^\s*,/, '');
+  else before = before.replace(/,\s*$/, '');
+  const next = before + after;
+  if (!isDeepStrictEqual(JSON.parse(next), data)) throw Error('Cannot safely restore ' + file);
   return () => {
     if (raw !== read(file)) throw Error('Concurrent edit in ' + file);
     if (created && !Object.keys(data).length) rmSync(file);
-    else save(file, exact ? next : JSON.stringify(data, null, 2) + '\n');
+    else save(file, next);
   };
 }
 function portableRead(url, offset = 0) {

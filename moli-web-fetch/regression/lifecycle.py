@@ -77,6 +77,10 @@ def exercise(root, clients):
     host = home / 'independent.json'
     original = '{ "mcpServers": { "other": {"command":"unrelated"} } }\n'
     host.write_text(original)
+    if not clients:
+        original = (r'{"profiles":[{"mcpServers":{"keep":{}}}],"id":99999999999999999999,'
+                    r'"\u006dcpServers":{"other":{"command":"unrelated"}}}')
+        host.write_text(original)
     files = [home / name for name in ('.bashrc', '.bash_profile', '.codex/config.toml', 'independent.json')]
     before = {p: p.read_bytes() for p in files if p.exists()}
     if not clients:
@@ -102,6 +106,8 @@ def exercise(root, clients):
         call('sh', script, 'install', '--mcp-config', host)
     print(manage('verify', 'mcp').strip(), flush=True)
     assert 'Albert Einstein' in manage('fetch', 'https://quotes.toscrape.com/js/')
+    if not clients:
+        assert json.loads(host.read_text())['profiles'] == [{'mcpServers': {'keep': {}}}]
     spec = json.loads(host.read_text())['mcpServers']['moli']
     url = manage('probe').strip()
     check = url.split('=')[-1]
