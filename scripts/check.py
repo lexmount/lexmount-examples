@@ -1,0 +1,31 @@
+"""Validate local documentation links, release metadata and paired metrics offline."""
+from pathlib import Path
+import re
+from urllib.parse import unquote, urlsplit
+
+version = Path("VERSION").read_text().strip()
+if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
+    raise SystemExit("Expected major.minor.patch in VERSION")
+if not any(line.split()[:2] == ["##", version] for line in Path("CHANGELOG.md").read_text().splitlines()):
+    raise SystemExit(f"Missing changelog entry for {version}")
+
+for base in (Path("."), Path("moli-web-fetch"), Path("moli-web-fetch/benchmark")):
+    for name in ("README.md", "README.zh-CN.md"):
+        if not (base / name).is_file():
+            raise SystemExit(f"Missing {base / name}")
+    for doc in base.glob("*.md"):
+        for link in re.findall(r"\]\(([^)]+)\)", doc.read_text()):
+            url = urlsplit(link)
+            if not url.scheme and not (doc.parent / unquote(url.path)).exists():
+                raise SystemExit(f"{doc}: missing {link}")
+
+
+def metrics(name):
+    lines = Path("moli-web-fetch", name).read_text().splitlines()
+    return [line.split("|")[3:] for line in lines if re.match(r"^\| (Codex |Claude Code \|).* / 811 ", line)]
+
+
+english = metrics("README.md")
+if len(english) != 6 or english != metrics("README.zh-CN.md"):
+    raise SystemExit("Expected the same six Web Extract results in both languages")
+print(f"Checked documentation and release metadata for {version}")

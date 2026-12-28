@@ -2,3 +2,12 @@
 node_modules/
 __pycache__/
 moli-web-fetch/benchmark/results/
+.env
+.env.*
+!.env.example
+.venv/
+.moli-web/
+.moli-install-*/
+*.py[cod]
+.pytest_cache/
+/dist/
