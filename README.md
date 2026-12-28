@@ -18,11 +18,13 @@ Run examples for [Lexmount](https://browser.lexmount.com/) products, from open-s
 
 ## Browse by product
 
-| Product | Where it runs | Examples |
+| Product | Deployment | Use case |
 | --- | --- | --- |
-| [Moli](products/moli/) | Open source · local | [Read JavaScript pages from an agent or shell](products/moli/web-fetch/) · [Compare eight types of pages](products/moli/web-fetch/#eight-worked-examples) |
+| [Moli](products/moli/) | Open source · local | [Use Moli Web Fetch in place of the built-in reader in Codex or Claude Code](products/moli/web-fetch/) · [Compare eight types of pages](products/moli/web-fetch/#eight-worked-examples) |
 | [Cloud Browser](products/cloud-browser/) | Hosted browser sessions | [Contribute the first example](products/cloud-browser/) |
 | [Web Fetch API](products/web-fetch/) | Hosted page retrieval | [Contribute the first example](products/web-fetch/) |
+
+On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%** passing with **23.9% fewer tokens** per question. Claude Code went from **48.6% to 73.9%** with **13.3% fewer tokens**. Mean time rose by 3.63 s and 3.06 s per question, respectively.
 
 ## Share an example
 

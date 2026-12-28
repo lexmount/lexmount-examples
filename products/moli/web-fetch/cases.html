@@ -1559,13 +1559,13 @@ body{background:#f6f8fb;margin:0 auto;padding:3vw;max-width:1160px;font:16px/1.5
 (()=>{
 const root=document.getElementById('examples'), $=s=>root.querySelector(s);
 const db=JSON.parse($('#pair-evidence').textContent);
-let zh=document.documentElement.lang.startsWith('zh'), selected=1, client=0, expand=false;
+let zh=document.documentElement.lang.startsWith('zh'), selected=1, client=1, expand=false;
 const L=(cn,en)=>zh?cn:en;
 const num=x=>x.toLocaleString('en-US');
 const pct=x=>(x>0?'+':'')+x.toFixed(1)+'%';
 const delta=(a,b)=>pct(100*(b/a-1));
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-function names(){return [L('Codex 进程','Codex process'),L('Codex 子代理','Codex child'),'Claude Code']}
+function names(){return [L('Codex 进程','Codex process'),L('Codex 子代理','Codex subagent'),'Claude Code']}
 function topics(){
 return [
  [L('静态网站','Static sites'),L('ConfigMap 能存多少数据？','How much can a ConfigMap store?'),L('找出容量上限、文本字段和二进制字段。','Find the limit and the field names for text and binary data.'),'1 MiB · data · binaryData',L('六组都答对。原版能直接读到文档，Moli 的主要收益是减少上下文用量。此题少用 token，未必更快。','All six runs passed. The original reader could already access the documentation. A smaller context did not always translate into a faster answer.')],
@@ -1621,15 +1621,16 @@ function draw(){
  $('.ex-intro').textContent=L('每类选一题，优先展示结果不同或资源开销差异明显的情况。单题解释差异，类别均值涵盖全部题目。所有数字按原版 → Moli 排列。','One case per category, chosen for a clear change in outcome or cost. Category means cover every question, including failures. Figures run from original to Moli.');
  const buttons=(items,active,key)=>items.map((name,i)=>'<button type="button" data-'+key+'="'+i+'" aria-pressed="'+(i===active)+'">'+name+'</button>').join('');
  $('.ex-list').innerHTML=buttons(names(),client,'client');
+ $('.ex-list').append(...[1,2,0].map(i=>$('[data-client="'+i+'"]')));
  $('.ex-cats').innerHTML=buttons(topics().map((t,i)=>t[0]+' <small>#'+db.cases[i].id+'</small>'),expand?-1:selected,'category');
  $('[data-all]').textContent=expand?L('仅看一类','Show one'):L('展开全部八题','Show all eight');
  $('.ex-book').innerHTML=expand?db.cases.map((_,i)=>card(i)).join(''):card(selected);
  const [a,b]=db.all[client];
  $('.ex-end').innerHTML='<strong>'+names()[client]+L(' · 全部 811 题',' · All 811 questions')+'</strong><p>'+L('换用 Moli 后，多答对 ','Moli answered ')+(b[0]-a[0])+L(' 题，单题平均耗时 ',' more questions correctly. Mean time ')+delta(a[2],b[2])+L('，平均 token ', ', mean tokens ')+delta(a[3],b[3])+L('。提升主要来自动态和风控网站。普通静态页的通过率差距小得多。PDF 先检查解析依赖，直接媒体文件只有 5 题，样本不足以判断一般表现。','. Dynamic sites and access checks accounted for most gains. Static sites gained less. Check PDF dependencies first. Five direct media files are too few to generalize.')+'</p>';
- $('.ex-fine').textContent=L('流程来自工具记录和评分输出。字段定位依据返回内容和答案归纳。行数和字符数口径不同。条形图以本题较大值为满格，统计整题用时，不拆分未记录的步骤。Codex 子代理不含父会话，Claude Code 包含主会话与 WebFetch 子代理。','Steps reflect recorded actions and answers. Field labels summarize the evidence. Lines and characters use different units. Bars scale to the larger whole-question value. Codex children exclude the parent. Claude includes both the parent and WebFetch agent.');
+ $('.ex-fine').textContent=L('流程来自工具记录和评分输出。字段定位依据返回内容和答案归纳。行数和字符数口径不同。条形图以本题较大值为满格，统计整题用时，不拆分未记录的步骤。Codex 子代理不含父会话，Claude Code 包含主会话与 WebFetch 子代理。','Steps reflect recorded actions and answers. Field labels summarize the evidence. Lines and characters use different units. Bars scale to the larger whole-question value. Codex subagents exclude the parent. Claude includes both the parent and WebFetch agent.');
 }
 document.querySelectorAll('[data-jump-example]').forEach(a=>a.addEventListener('click',()=>{
- selected=Number(a.dataset.jumpExample);expand=false;client=selected===7?2:0;draw()
+ selected=Number(a.dataset.jumpExample);expand=false;client=selected===7?2:1;draw()
 }));
 root.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;

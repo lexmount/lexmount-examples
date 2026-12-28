@@ -7,7 +7,6 @@
 import argparse
 import csv
 import json
-from html import escape
 from pathlib import Path
 from statistics import mean, median
 from zipfile import ZipFile
@@ -102,6 +101,14 @@ def summary(records, mapping):
 
 
 def render(out, records, mapping, overhead, *, assigned=False):
+    # Validate activity before writing either CSV or HTML, including historical replays.
+    for pairs in records.values():
+        for pair in pairs:
+            for arm in READERS:
+                for field in ("reads", "searches"):
+                    value = pair[arm].get(field)
+                    if type(value) is not int or value < 0:
+                        raise ValueError(f"Expected a nonnegative integer for {field}")
     rows = list(summary(records, mapping))
     with (out / "summary.csv").open("w", newline="") as file:
         writer = csv.writer(file)
@@ -130,52 +137,8 @@ def render(out, records, mapping, overhead, *, assigned=False):
                             r["searches"],
                         ]
                     )
-    html = [
-        """<!doctype html><html lang="zh-CN"><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>Web Extract 评测报告</title>
-<style>body{font:16px/1.65 system-ui;color:#17212b;background:#f6f8fb;margin:auto;max-width:1150px;padding:3vw}
-section{overflow:auto}table{background:white;width:100%;border-collapse:collapse;white-space:nowrap}
-td,th{padding:10px 14px;text-align:right;border-bottom:1px solid #d9e2ea}th{background:#eef3f8}
-td:first-child,th:first-child{text-align:left}a{color:#1268d8;margin-right:16px;display:inline-block}
-b{color:#1268d8}h1{margin:12px 0}h2{margin:36px 0 8px}p{color:#5d6b78}</style>
-<main><b>Web Extract · 实测报告</b><h1>Web Extract 评测报告</h1>"""
-    ]
-    html.append(f"<p>{len(records['child'])} 道题 · 6 种方法 · 按任务通过率排序。</p>")
-    html.append(
-        "".join(f'<a href="#{k}">{v}</a>' for k, v in TRACKS.items() if any(r[0] == k for r in rows))
-    )
-    html.append(
-        "<p>每题只读指定网址。答案匹配且有对应的页面内容记录才算通过。搜索、命令、其他网址或无法核实的动作不计分。每题用量和秒数依次为均值、P50、P95。进程组计启动时间，Codex 子代理单列主会话用量。</p>"
-        if assigned else "<p>每题用量和秒数依次列出均值、P50、P95。进程组计入启动时间。Codex 子代理组仅计子任务和内层搜索，允许执行联网命令。主会话分派用量单列。</p>"
-    )
-    for family, label in {"all": "任务通过率排名", **TRACKS}.items():
-        selected = [r for r in rows if r[0] == family]
-        if not selected:
-            continue
-        html.append(f'<section id="{family}"><h2>{escape(label)} · {selected[0][4]} 题</h2>')
-        differences = []
-        for client, name in CLIENTS.items():
-            a, b = [r[5] for r in selected if r[1] == client]
-            differences.append(f"{name} {(b - a) * 100:+.1f}")
-        html.append("<p>换用 Moli 后的通过率变化（百分点）　" + "　".join(differences) + "</p>")
-        html.append(
-            "<table><tr><th>方法</th><th>通过</th><th>通过率</th><th>每题 token</th><th>每题秒数</th></tr>"
-        )
-        for _, client, arm, passed, count, rate, *v in sorted(selected, key=lambda row: -row[5]):
-            tokens = " / ".join(f"{x:,.0f}" for x in v[:3])
-            seconds = " / ".join(f"{x:.2f}" for x in v[3:])
-            html.append(
-                f"<tr><td>{CLIENTS[client]} · {READERS[arm]}</td><td>{passed}/{count}</td>"
-                f"<td>{rate:.1%}</td><td>{tokens}</td><td>{seconds}</td></tr>"
-            )
-        html.append("</table></section>")
-    html.append("<h2>Codex 主会话的分派用量</h2>")
-    for arm, name in READERS.items():
-        total = sum(r[arm]["tokens"] for r in records["child"])
-        html.append(
-            f"<p>{name}　主会话 {overhead[arm]:,} token，含子任务合计 {total + overhead[arm]:,} token。</p>"
-        )
-    (out / "report.html").write_text("".join(html) + "</main></html>", encoding="utf-8")
+    from comparison import write_report
+    write_report(out, records, rows, mapping, overhead, TRACKS, assigned=assigned)
 
 
 def main():

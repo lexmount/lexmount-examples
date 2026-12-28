@@ -18,11 +18,13 @@
 
 ## 按产品找案例
 
-| 产品 | 运行方式 | 案例 |
+| 产品 | 运行方式 | 应用场景 |
 | --- | --- | --- |
-| [Moli](products/moli/README.zh-CN.md) | 开源，本地运行 | [用 Agent 或命令行读取动态网页](products/moli/web-fetch/README.zh-CN.md) · [八类网页实测](products/moli/web-fetch/README.zh-CN.md#八类网页实测) |
+| [Moli](products/moli/README.zh-CN.md) | 开源，本地运行 | [用 Moli Web Fetch 替换 Codex 或 Claude Code 的网页读取工具](products/moli/web-fetch/README.zh-CN.md) · [八类网页实测](products/moli/web-fetch/README.zh-CN.md#八类网页实测) |
 | [Cloud Browser](products/cloud-browser/README.zh-CN.md) | 云端浏览器会话 | [贡献首个案例](products/cloud-browser/README.zh-CN.md) |
 | [Web Fetch API](products/web-fetch/README.zh-CN.md) | 云端网页读取接口 | [贡献首个案例](products/web-fetch/README.zh-CN.md) |
+
+811 道指定网址的题目，换用 Moli 后，Codex 子代理通过率从 **44.5% 升至 73.7%**，平均每题少用 **23.9%** 的 token。Claude Code 从 **48.6% 升至 73.9%**，少用 **13.3%**。代价是平均每题分别多花 3.63 秒和 3.06 秒。
 
 ## 分享你的用法
 
