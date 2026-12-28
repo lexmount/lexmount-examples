@@ -252,12 +252,11 @@ async function codexProvider() {
   if (project) {
     const cli = has('codex');
     const effective = cli && await codexConfig(cli).catch(() => null);
-    if (effective?.web_search) return effective.web_search === 'disabled' ? 'off' : 'moli';
+    // Codex returns null for the default. A missing response may hide a parent restriction.
+    return [null, 'live', 'cached'].includes(effective?.web_search) ? 'moli' : 'off';
   }
-  // If config/read is unavailable, never use a local file to re-enable disabled search.
-  const fallback = project ? [read(config), read(join(dirname(DIR), '.codex/config.toml'))] : [originalConfig()];
-  const disabled = raw => /^[^=]*=\s*["']disabled["']/.test(searchLine(raw)?.[0] || '');
-  return fallback.some(disabled) ? 'off' : 'moli';
+  const line = searchLine(originalConfig())?.[0] || '';
+  return /^[^=]*=\s*["']disabled["']/.test(line) ? 'off' : 'moli';
 }
 function codexOn(moli, provider) {
   if (project) {

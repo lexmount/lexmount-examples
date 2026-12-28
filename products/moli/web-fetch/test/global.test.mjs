@@ -580,7 +580,7 @@ test('a project launcher disables native web and exposes only the Moli web actio
   const {home} = fixture(t);
   const cwd=join(home,'project');
   mkdirSync(cwd);
-  const env={HOME:home, PATH:home+':'+process.env.PATH};
+  const env={HOME:home, MOLI_SEARCH_PROVIDER:'moli', PATH:home+':'+process.env.PATH};
   const run=(...args)=>spawnSync(process.execPath,[fileURLToPath(new URL('../setup.mjs',import.meta.url)),...args],{env,cwd});
   writeFileSync(join(home, 'codex'), '#!/bin/sh\nprintf "%s\\n" "$@"\n');
   assert.equal(run('install','--scope','project','--client','codex').status, 0);
@@ -592,6 +592,23 @@ test('a project launcher disables native web and exposes only the Moli web actio
   assert.match(r.stdout,/MOLI_SEARCH_PROVIDER="moli"/);
   assert.doesNotMatch(r.stdout,/API_KEY/);
 });
+test('an unreadable project policy never enables search over an inherited restriction', t => {
+  const { home } = fixture(t);
+  const parent = join(home, 'repo');
+  const cwd = join(parent, 'package');
+  mkdirSync(join(parent, '.codex'), {recursive:true});
+  mkdirSync(cwd);
+  writeFileSync(join(parent, '.codex/config.toml'), 'web_search = "disabled"\n');
+  writeFileSync(join(home, 'codex'), '#!/bin/sh\nexit 1\n');
+  const env = {HOME:home, PATH:home+':'+process.env.PATH};
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../setup.mjs', import.meta.url)),
+    'install', '--scope', 'project', '--client', 'codex'], {env, cwd, encoding:'utf8'});
+  assert.equal(r.status, 0, r.stderr);
+  const launcher = readFileSync(join(cwd, '.moli-web/codex'), 'utf8');
+  assert.match(launcher, /MOLI_SEARCH_PROVIDER="off"/);
+  assert.match(launcher, /web_search="disabled"/);
+});
+
 test('reader accepts a 0.2 profile but rejects a missing provider on a current profile', (t) => {
   const { home, run } = fixture(t);
   assert.equal(run('install', '--client', 'mcp').status, 0);
@@ -694,53 +711,61 @@ test('an interrupted update leaves both runtime files on the old release', t => 
   assert.equal(readFileSync(server,'utf8'),'// previous release');
 });
 
-test('updating a 0.3 native profile replaces web and keeps the pre-install policy for removal', t => {
-  const {home, config, run, failWrite} = fixture(t);
-  const dir = join(home, '.moli-web');
-  mkdirSync(dir);
-  mkdirSync(join(home, '.codex'));
-  const original = 'web_search = "live" # personal\n[features]\n';
-  const server = '# >>> moli-web-fetch >>>\n[mcp_servers.moli]\n' +
-    'env = { MOLI_BINARY = ' + JSON.stringify(join(home, 'moli')) + ', MOLI_SEARCH_PROVIDER = "native" }\n' +
-    '# <<< moli-web-fetch <<<\n';
-  writeFileSync(config, original + server);
-  const manifest = join(dir, 'install.json');
-  writeFileSync(manifest, JSON.stringify({codex: config, codexSearch: 'native', hosts: []}));
-  writeFileSync(join(dir, 'codex-previous.json'), JSON.stringify({native:true, server}));
-  writeFileSync(join(dir, 'mcp.json'), JSON.stringify({
-    mcpServers:{moli:{args:[join(dir,'server.mjs'),'--tools','web'],env:{MOLI_BINARY:join(home,'moli')}}}
-  }));
-  for (const file of ['server.mjs','setup.mjs']) writeFileSync(join(dir,file), '// old');
-  failWrite(join(dir,'setup.mjs'));
-  assert.equal(readFileSync(config,'utf8'), original+server);
-  assert.equal(JSON.parse(readFileSync(manifest)).codexSearch,'native');
-  for (let i=0;i<2;i++) {
-    const r=run('install');
-    assert.equal(r.status,0,r.stderr);
-    const active=readFileSync(config,'utf8');
-    assert.match(active,/^web_search = "disabled"$/m);
-    assert.match(active,/MOLI_SEARCH_PROVIDER = "moli"/);
-    assert.doesNotMatch(active,/web_search = "live"/);
-  }
-  assert.equal(run('uninstall').status,0);
-  assert.equal(readFileSync(config,'utf8'),original);
-});
+for (const provider of ['native', 'openai']) {
+  test(`updating a 0.3 ${provider} profile preserves the original search setting on removal`, t => {
+    const native = provider === 'native';
+    const {home, config, run, failWrite} = fixture(t);
+    const dir = join(home, '.moli-web');
+    mkdirSync(dir);
+    mkdirSync(join(home, '.codex'));
+    const web_search = 'web_search = "live" # personal';
+    const original = web_search + '\n[features]\n';
+    const managed = '# >>> moli-web-fetch >>>\nweb_search = "disabled"\n# <<< moli-web-fetch <<<';
+    const server = '# >>> moli-web-fetch >>>\n[mcp_servers.moli]\n' +
+      'env = { MOLI_BINARY = ' + JSON.stringify(join(home, 'moli')) + ', MOLI_SEARCH_PROVIDER = "' + provider + '" }\n' +
+      (native ? '' : 'env_vars = ["MOLI_OPENAI_API_KEY"]\n') +
+      '# <<< moli-web-fetch <<<\n';
+    const old = (native ? original : original.replace(web_search, managed)) + server;
+    writeFileSync(config, old);
+    const manifest = join(dir, 'install.json');
+    writeFileSync(manifest, JSON.stringify({codex: config, codexSearch: provider, hosts: []}));
+    writeFileSync(join(dir, 'codex-previous.json'), JSON.stringify({native, web_search, server}));
+    writeFileSync(join(dir, 'mcp.json'), JSON.stringify({
+      mcpServers:{moli:{args:[join(dir,'server.mjs'),'--tools','web'],env:{MOLI_BINARY:join(home,'moli')}}}
+    }));
+    for (const file of ['server.mjs','setup.mjs']) writeFileSync(join(dir,file), '// old');
+    failWrite(join(dir,'setup.mjs'));
+    assert.equal(readFileSync(config,'utf8'), old);
+    assert.equal(JSON.parse(readFileSync(manifest)).codexSearch,provider);
+    for (let i=0;i<2;i++) {
+      const r=run('install');
+      assert.equal(r.status,0,r.stderr);
+      const active=readFileSync(config,'utf8');
+      assert.match(active,/^web_search = "disabled"$/m);
+      assert.match(active,/MOLI_SEARCH_PROVIDER = "moli"/);
+      assert.doesNotMatch(active,/web_search = "live"|API_KEY/);
+    }
+    assert.equal(run('uninstall').status,0);
+    assert.equal(readFileSync(config,'utf8'),original);
+  });
+}
 
 test('project search follows the policy Codex applied for that directory', t => {
-  for (const [user, effective, expected] of [['disabled','live','moli'], ['live','disabled','off']]) {
+  for (const [user, effective, expected] of [['disabled','live','moli'], ['live','disabled','off'], ['live',undefined,'off'], ['live',null,'moli']]) {
     const {home,config} = fixture(t);
     const cwd = join(home, 'workspace');
     mkdirSync(join(home,'.codex'));
     mkdirSync(join(cwd,'.codex'), {recursive:true});
     writeFileSync(config, 'web_search = "' + user + '"\n');
-    writeFileSync(join(cwd,'.codex/config.toml'), 'web_search = "live"\n');
+    if (effective === null) writeFileSync(config, '');
+    else writeFileSync(join(cwd,'.codex/config.toml'), 'web_search = "live"\n');
     writeFileSync(join(home,'codex'), `#!${process.execPath}
 require('node:readline').createInterface({input:process.stdin}).on('line', line => {
   const {method,id,params} = JSON.parse(line);
   if (!id) return;
   if (method === 'initialize') console.log(JSON.stringify({id,result:{}}));
   else if (method === 'config/read' && params.cwd === process.cwd())
-    console.log(JSON.stringify({id,result:{config:{web_search:'${effective}'}}}));
+    console.log(JSON.stringify({id,result:{config:${JSON.stringify({web_search:effective})}}}));
   else process.exit(1);
 });
 `);
