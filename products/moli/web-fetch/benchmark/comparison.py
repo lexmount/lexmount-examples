@@ -56,10 +56,10 @@ def write_report(out, records, rows, mapping, overhead, tracks, *, assigned):
     )
     page = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Web Extract 评测报告</title><style>{asset('comparison.css')}</style></head>
+<title>Moli Web Fetch · Web Extract 评测报告</title><style>{asset('comparison.css')}</style></head>
 <body id="top"><nav><div><a href="#top">Web Extract</a><a href="#overall-ranking">总览</a>
 <a href="#results">分类</a><a href="#examples">逐题对比</a></div></nav>
-<header><div><h1>Web Extract 评测报告</h1><p>每组 {count} 题。{method}</p></div></header>
+<header><div><h1>Moli Web Fetch · Web Extract 评测报告</h1><p>每组 {count} 题。{method}</p></div></header>
 {body}</main><script>
 const [families,summary,records,overhead]={data}
 {asset('comparison.js')}

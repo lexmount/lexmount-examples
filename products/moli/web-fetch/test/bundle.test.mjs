@@ -22,7 +22,7 @@ test('a downloaded installer works without the repo, leaves independent receipts
     writeFileSync(join(bin,name),'#!/bin/sh\nprintf "%0500d" 1\n',{mode:0o755});
   const file = join(home,'install-moli.sh');
   writeFileSync(file, run(process.execPath,[fileURLToPath(new URL('../bundle.mjs',import.meta.url))]));
-  run('sh',[file]);
+  assert.match(run('sh',[file]), /Moli Web Fetch/);
   rmSync(file);
   const config = JSON.parse(readFileSync(join(dir,'claude-mcp.json'))).mcpServers.moli;
   const codex = readFileSync(join(env.CODEX_HOME,'config.toml'),'utf8');
@@ -30,6 +30,10 @@ test('a downloaded installer works without the repo, leaves independent receipts
   const cxPath = JSON.parse(codex.match(/MOLI_WEB_STATUS = (".*?")/)[1]);
   assert.notEqual(ccPath,cxPath);
   for (const [path,tools] of [[ccPath,'fetch'],[cxPath,'web']]) {
+    const list = JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})+'\n';
+    const {result} = JSON.parse(run(process.execPath,[join(dir,'server.mjs'),'--tools',tools],list));
+    assert.equal(result.tools[0].name, tools === 'web' ? 'web' : 'web_fetch');
+    assert.equal(result.tools[0].title, 'Moli Web Fetch');
     env.MOLI_WEB_STATUS=path;
     run(process.execPath,[join(dir,'server.mjs'),'--tools',tools],
       JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:tools==='web'?'web':'web_fetch',arguments:{...(tools==='web'?{action:'open'}:{}),url:'https://example.org'}}})+'\n');
@@ -37,7 +41,7 @@ test('a downloaded installer works without the repo, leaves independent receipts
   const manage = join(dir,'setup.mjs');
   const status = run(process.execPath,[manage,'status']);
   for (const name of ['Claude Code','Codex']) assert.match(status,new RegExp(name+'.*Moli Web Fetch  OK'));
-  run(process.execPath,[manage,'uninstall']);
+  assert.match(run(process.execPath,[manage,'uninstall']), /Moli Web Fetch/);
   assert.ok(!existsSync(join(home,'.zshrc')));
   assert.ok(!existsSync(join(env.CODEX_HOME,'config.toml')));
 });

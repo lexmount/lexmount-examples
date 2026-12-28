@@ -1,4 +1,4 @@
-# Install and restore · 安装与恢复回归
+# Moli Web Fetch · Install and restore · 安装与恢复回归
 
 Run from this directory on macOS or Linux with Python 3.11+, Node.js 18+, curl and internet access. This is a manual check. Neither `make check` nor CI runs it.
 
@@ -28,7 +28,7 @@ The Codex check also submits one keyword query after installation. It requires a
 
 安装后，Codex 会用关键词查找一次 Kubernetes 官方文档。回归会核对原生搜索事件和结果网址，若这次查询调用了 MCP 则报错。脚本忽略本地的 Moli 搜索来源和独立搜索密钥。这次查询单独运行，不计入指定网址评测。
 
-Both native reads must return the first quote author from the same page. With Moli installed, each CLI must leave a new matching receipt. A missing receipt, a failed read or an unexpected setting after uninstall fails the run. The temporary home is removed on exit.
+Both native reads must return the first quote author from the same page. With Moli Web Fetch installed, each CLI must leave a new matching receipt. A missing receipt, a failed read or an unexpected setting after uninstall fails the run. The temporary home is removed on exit.
 
 安装前、卸载后，原生工具都必须打开同一网页并读出第一条引文的作者。接入期间，每个客户端必须留下匹配本次请求的新回执。回执缺失、读取失败、配置未恢复都会报错。脚本退出时清理临时用户目录。
 

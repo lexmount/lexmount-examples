@@ -24,7 +24,7 @@
 | [Cloud Browser](products/cloud-browser/README.zh-CN.md) | 云端浏览器会话 | [贡献首个案例](products/cloud-browser/README.zh-CN.md) |
 | [Web Fetch API](products/web-fetch/README.zh-CN.md) | 云端网页读取接口 | [贡献首个案例](products/web-fetch/README.zh-CN.md) |
 
-811 道指定网址的题目，换用 Moli 后，Codex 子代理通过率从 **44.5% 升至 73.7%**，平均每题少用 **23.9%** 的 token。Claude Code 从 **48.6% 升至 73.9%**，少用 **13.3%**。代价是平均每题分别多花 3.63 秒和 3.06 秒。
+811 道指定网址的题目，换用 Moli Web Fetch 后，Codex 子代理通过率从 **44.5% 升至 73.7%**，平均每题少用 **23.9%** 的 token。Claude Code 从 **48.6% 升至 73.9%**，少用 **13.3%**。代价是平均每题分别多花 3.63 秒和 3.06 秒。
 
 ## 分享你的用法
 

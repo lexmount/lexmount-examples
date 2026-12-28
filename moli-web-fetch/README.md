@@ -1,1 +1,1 @@
-[Read pages with Moli](../products/moli/web-fetch/) · [用 Moli 读取网页](../products/moli/web-fetch/README.zh-CN.md)
+[Moli Web Fetch for Codex and Claude Code](../products/moli/web-fetch/) · [为 Codex 和 Claude Code 接入 Moli Web Fetch](../products/moli/web-fetch/README.zh-CN.md)

@@ -1,4 +1,4 @@
-# Reproduce Web Extract
+# Reproduce the Moli Web Fetch comparison on Web Extract
 
 Both entry points use the same offline report. Switch between mean, P50 and P95, then select a category and question to compare actions and answers. Use [comparison.py](comparison.py) and the adjacent HTML, CSS and JS for new reports. Keep run-specific findings out of the template.
 
@@ -8,7 +8,7 @@ Run the comparison from a terminal without an editor, existing chat or global ag
 
 ## Compare readers on a supplied URL
 
-Start with one question across all six methods. You need macOS or Linux, Node.js 18+, uv, Codex, Claude Code and Moli. Sign in to Codex with GPT-6.3 Astra and GPT-6 Luna access. Export an official OpenAI project key as `OPENAI_API_KEY` for Claude Code. Remove conflicting service URLs. The Claude adapter key is only shared with Codex search when you explicitly select `MOLI_SEARCH_PROVIDER=openai`. The recorded comparison selected OpenAI and made zero searches. New installations default to Moli with DuckDuckGo unless a dedicated search key is present. Set `MOLI_BINARY` if Moli is outside PATH.
+Start with one question across all six methods. You need macOS or Linux, Node.js 18+, uv, Codex, Claude Code and Moli. Sign in to Codex with GPT-6.3 Astra and GPT-6 Luna access. Export an official OpenAI project key as `OPENAI_API_KEY` for Claude Code. Remove conflicting service URLs. The Claude adapter key is only shared with Codex search when you explicitly select `MOLI_SEARCH_PROVIDER=openai`. The recorded comparison selected OpenAI and made zero searches. The benchmark defaults to URL reads only. Everyday installs preserve native Codex search. A key alone never enables search. Set `MOLI_BINARY` if Moli is outside PATH.
 
 ```sh
 ./pages.sh 1 results/smoke
@@ -40,7 +40,7 @@ uv run children.py --url-only --out results/page-smoke
 uv run children.py --url-only --limit 811 --jobs 8 --out results/page
 ```
 
-Each side gets the same URL, question, schema and instructions. Open only that URL, repeat reads or find text within the page as needed, and return null if the answer is unavailable. Shell access is disabled. The native side keeps live web access. The Moli side uses the installer's MCP server with one `web` tool for open and find. To match the original availability of search, opt into openai as described above.
+Each side gets the same URL, question, schema and instructions. Open only that URL, repeat reads or find text within the page as needed, and return null if the answer is unavailable. Shell access is disabled. The native side keeps live web access. The Moli Web Fetch side uses the installer's MCP server with one `web` tool for open and find. To match the original availability of search, opt into openai as described above.
 
 The scorer records two outcomes. `matched` checks the submitted JSON against the pinned answers. `ok` also requires a positive line count from the native reader on a response without a known error or bot-check title or nonempty page text from Moli. The native trace exposes line counts rather than the full text. Neither signal proves that every field appears on the page. Automatic redirects inside a read are allowed. An explicit request for another URL, a search, a command, an unknown action, or a native find before the page was opened disqualifies that answer. A Moli find reads the URL itself. A native find without a URL is accepted only after opening the assigned page. Each question stays in the denominator on both sides. Only incomplete dispatches are retried.
 
@@ -76,9 +76,9 @@ CLAUDE_JOBS=30 CODEX_JOBS=12 CHILD_JOBS=5 ./six.sh 811 results/full
 
 | Pair | Execution | Built-in | Replacement |
 | --- | --- | --- | --- |
-| Codex process | One process per question, shell off | Live web | Moli web tool |
-| Codex child | Astra dispatcher, fresh Luna child, shell on | Live web | Moli web tool |
-| Claude Code | Built-in web-fetch agent, Luna in both roles | WebFetch | WebFetch with Moli MCP override |
+| Codex process | One process per question, shell off | Live web | Moli Web Fetch |
+| Codex child | Astra dispatcher, fresh Luna child, shell on | Live web | Moli Web Fetch |
+| Claude Code | Built-in web-fetch agent, Luna in both roles | WebFetch | WebFetch with Moli Web Fetch |
 
 The published six-method run used [the earlier search bridge](https://github.com/lexmount/lexmount-examples/tree/994bf01/moli-web-fetch) in both Codex replacement arms. Fresh runs use the single tool. Compare readers within each pair. The child prompt is Webstone’s natural JSON template. A child can choose curl even with Moli enabled. A zero-read answer stays in the denominator.
 

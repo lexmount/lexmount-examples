@@ -73,7 +73,7 @@ function row(label, pair, f) {
     a.count +
     " 题 · 仅原版 " +
     n[2] +
-    " / 仅 Moli " +
+    " / 仅 Moli Web Fetch " +
     n[1] +
     '</small></td><td data-label="通过率">' +
     pct(a.rate) +
@@ -162,7 +162,7 @@ function render() {
 }
 function costs(overhead) {
   $("costs").innerHTML = table(
-    ["运行方式", "原版总 token", "Moli 总 token", "含分派每题均值"],
+    ["运行方式", "原版总 token", "Moli Web Fetch 总 token", "含分派每题均值"],
     orderIds.map((i) => {
       const [a, b] = summary.all[i];
       const sum = [a, b].map(

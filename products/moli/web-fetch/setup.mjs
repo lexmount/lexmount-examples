@@ -438,12 +438,12 @@ const receipts = (f) =>
     });
 const searchMessage = {
   native: 'Native search settings preserved. Native page tools may still be available.',
-  off: 'Search disabled. Moli provides open and find only.',
+  off: 'Search disabled. Moli Web Fetch provides open and find only.',
   moli: 'Moli search via DuckDuckGo. Native web disabled.',
   openai: 'OpenAI standalone search requires MOLI_OPENAI_API_KEY. Native web disabled.',
 };
 function show(history) {
-  if (existsSync(portable)) console.log('MCP configuration:', portable);
+  if (existsSync(portable)) console.log('Moli Web Fetch — MCP configuration:', portable);
   for (const h of hosts)
     console.log(
       h.file,
@@ -537,7 +537,7 @@ async function checkCodex(cli) {
         q(server.args) !== q([join(DIR, 'server.mjs'), '--tools', 'web'])
       )
         throw Error(
-          'Expected the required Moli web server in this project. Check CODEX_HOME and MCP overrides.',
+          'Expected the required Moli Web Fetch server in this project. Check CODEX_HOME and MCP overrides.',
         );
       return;
     }
@@ -558,7 +558,7 @@ async function verify(client) {
     portableRead(url);
     if (!receipts(mcpReceipt).some((r) => r.check === id && r.ok && r.action === 'open'))
       throw Error('Missing fresh MCP receipt');
-    console.log('MCP service OK (host routing unverified)', id);
+    console.log('Moli Web Fetch MCP service OK (host routing unverified)', id);
     return;
   }
   const codex = client === 'codex';
@@ -645,7 +645,7 @@ function uninstall() {
       if (!['ENOENT', 'ENOTEMPTY'].includes(e.code)) throw e;
     }
   }
-  console.log('Removed. Restart affected hosts and open a new terminal.');
+  console.log('Moli Web Fetch removed. Restart affected hosts and open a new terminal.');
 }
 function applySettings(files, change) {
   if (staging) return change();
@@ -798,7 +798,7 @@ async function configure(client) {
   return { cx, cc, settings, targets };
 }
 function reportInstall({ cx, cc, settings, targets }) {
-  console.log('MCP config for any compatible host:', portable);
+  console.log('Moli Web Fetch — MCP configuration:', portable);
   for (const file of targets) console.log('Registered:', file, '(host routing unverified)');
   if (!cx && !cc) {
     console.log('Check service: node', join(DIR, 'setup.mjs'), 'verify mcp');

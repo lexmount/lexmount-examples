@@ -57,7 +57,7 @@ function drawCase() {
     html(r.url) +
     '</p><div class="grid">' +
     lane(r.native, "原版") +
-    lane(r.moli, "Moli") +
+    lane(r.moli, "Moli Web Fetch") +
     "</div></div>";
   const menu = $("question");
   for (const item of list) {

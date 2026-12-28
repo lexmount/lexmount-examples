@@ -1,37 +1,36 @@
-# Moli Web Fetch 让 Codex 和 Claude Code 读到更多网页内容
-
+# 用 Moli Web Fetch 替换 Codex 和 Claude Code 的网页读取工具
 
 [English](README.md) · **简体中文**
 
-给 Agent 一个商品链接，它却找不到页面上明明可见的评论？用 Moli 在本地加载网页，再让 Agent 从页面里找答案。
+给 Agent 一个商品链接，它却找不到页面上明明可见的评论？用 Moli Web Fetch 在本地加载网页，再让 Agent 从页面里找答案。
 
-811 道指定网址的题目，换用 Moli 后，Codex 子代理通过率从 **44.5% 升至 73.7%**，平均每题少用 **23.9%** 的 token。Claude Code 从 **48.6% 升至 73.9%**，少用 **13.3%**。代价是平均每题分别多花 3.63 秒和 3.06 秒。
+811 道指定网址的题目，换用 Moli Web Fetch 后，Codex 子代理通过率从 **44.5% 升至 73.7%**，平均每题少用 **23.9%** 的 token。Claude Code 从 **48.6% 升至 73.9%**，少用 **13.3%**。代价是平均每题分别多花 3.63 秒和 3.06 秒。
 
-**适用场景**　Claude Code 替换 WebFetch 的取页服务。Codex 默认保留官方搜索并增加 Moli 读页。要强制使用 Moli，请看下方的 Codex 搜索设置。
+**适用场景**　Claude Code 替换 WebFetch 的取页服务。Codex 默认保留官方搜索并增加 Moli Web Fetch 读页。要强制使用 Moli Web Fetch，请看下方的 Codex 搜索设置。
 
 **安装**　把这句话交给你正在使用的 Agent。
 
-> 请从 https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh 下载安装脚本，补齐 Node.js 18+ 和 curl，运行 sh moli-web-fetch.sh 为当前用户安装 Moli，检查当前宿主是否已接入，按 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 完成必要的工具配置，再用 probe 生成的网址实际读取一次并用 proof 核对回执，告诉我原生读取是否仍可用。
+> 请为当前用户全局安装 Moli Web Fetch，让我的 Agent 用它读取网页，保留 Codex 原有搜索设置。请参照 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 补齐依赖，下载并运行官方安装脚本，用当前客户端读取 probe 生成的网址，再用 proof 核对回执。
 
 **恢复**
 
-> 请执行 node ~/.moli-web/setup.mjs uninstall，恢复之前的设置，保留我另做的修改，移除安装时另行导入的 Moli 条目并还原手动调整的工具选项，并告诉我要重启哪些客户端。
+> 请卸载 Moli Web Fetch，运行 node ~/.moli-web/setup.mjs uninstall，恢复安装前的网页读取设置，清理本次接入时手动导入的连接器，保留其他修改，并告诉我需要重启哪些客户端。
 
-[54 秒视频](demo.mp4) · [八类网页实测](#八类网页实测) · [六组结果](#六组结果) · [复现评测](benchmark/README.zh-CN.md)
+[Codex 替换图](moli-web-fetch-codex.webp) · [Claude Code 替换图](moli-web-fetch-claude.webp) · [下载安装脚本](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh) · [54 秒视频](demo.mp4) · [八类网页实测](#八类网页实测) · [六组结果](#六组结果) · [复现评测](benchmark/README.zh-CN.md)
 
-## Moli 接手了哪一步？
+## Moli Web Fetch 接手了哪一步？
 
 ### Codex 子代理
 
-给定网址后，`open` 打开网页，`find` 在页内定位内容。灰色的 `search` 用来搜关键词，811 题里一次也没用。图中是评测采用的整套替换方式，禁用原生 `web_search` 后由 Moli MCP 的 `web` 工具接手。日常安装默认保留官方搜索。
+给定网址后，`open` 打开网页，`find` 在页内定位内容。灰色的 `search` 用来搜关键词，811 题里一次也没用。图中是评测采用的整套替换方式，禁用原生 `web_search` 后由 Moli Web Fetch 的 `web` 工具接手。日常安装默认保留官方搜索。
 
-![Codex 子代理用 Moli 打开和查找，811 题通过率从 44.5% 升至 73.7%，平均每题少用 23.9% 的 token](codex.png)
+![Codex 子代理用 Moli Web Fetch 打开和查找，811 题通过率从 44.5% 升至 73.7%，平均每题少用 23.9% 的 token](moli-web-fetch-codex.webp)
 
 ### Claude Code
 
-内置 web-fetch 子代理继续调用 WebFetch。启动器传入 `CLAUDE_CODE_WEBFETCH_MCP_TOOL='{"server":"moli","tool":"web_fetch"}'` 和 `--mcp-config`。Moli 负责加载网页并返回 Markdown，WebSearch 保持原样。
+内置 web-fetch 子代理继续调用 WebFetch。启动器传入 `CLAUDE_CODE_WEBFETCH_MCP_TOOL='{"server":"moli","tool":"web_fetch"}'` 和 `--mcp-config`。Moli Web Fetch 负责加载网页并返回 Markdown，WebSearch 保持原样。
 
-![Claude Code 通过启动变量切换取页服务](claude.png)
+![Claude Code 通过启动变量接入 Moli Web Fetch](moli-web-fetch-claude.webp)
 
 ## 选择安装范围
 
@@ -51,10 +50,10 @@ macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型�
 
 | 安装时的 MOLI_SEARCH_PROVIDER | 关键词搜索 | 打开和查找 |
 | --- | --- | --- |
-| `native`（默认） | Codex 原有设置 | Moli 和原生工具可并存 |
-| `off` | 禁用 | 仅 Moli |
-| `moli` | Moli 读取 DuckDuckGo | 仅 Moli |
-| `openai` | 独立的 OpenAI 试验接口，启动时需提供 `MOLI_OPENAI_API_KEY`，可能另收费 | 仅 Moli |
+| `native`（默认） | Codex 原有设置 | Moli Web Fetch 和原生工具可并存 |
+| `off` | 禁用 | 仅 Moli Web Fetch |
+| `moli` | Moli Web Fetch 读取 DuckDuckGo | 仅 Moli Web Fetch |
+| `openai` | 独立的 OpenAI 试验接口，启动时需提供 `MOLI_OPENAI_API_KEY`，可能另收费 | 仅 Moli Web Fetch |
 
 后三种模式均关闭 Codex 整个原生网页工具。需要搜索时，`moli` 和 `openai` 把三个动作放进同一个 MCP 工具 `web`，不会另开模型会话。只读指定链接时，可在本目录运行 `MOLI_SEARCH_PROVIDER=off ./install.sh install --client codex`。恢复默认用 `MOLI_SEARCH_PROVIDER=native ./install.sh install --client codex`。
 
@@ -73,7 +72,7 @@ node ~/.moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
 
 长网页按段返回。下一段的起点见返回内容，例如 `node ~/.moli-web/setup.mjs fetch 网址 20000`。
 
-若宿主允许管理工具，请将网页读取指定为 `moli.web`，或关闭与它竞争的原生读取工具。WorkBuddy 可从[工具管控](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Permission-Modes)检查。宿主不提供控制项时，Moli 和原版可能同时可用。手动导入的配置需从宿主移除，安装器写入的条目会自动恢复。
+若宿主允许管理工具，请将网页读取指定为 `moli.web`，或关闭与它竞争的原生读取工具。WorkBuddy 可从[工具管控](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Permission-Modes)检查。宿主不提供控制项时，Moli Web Fetch 和原版可能同时可用。手动导入的配置需从宿主移除，安装器写入的条目会自动恢复。
 
 **验证宿主**　重启宿主，运行 `node ~/.moli-web/setup.mjs probe`，让它用日常网页工具读取输出的完整网址，保留查询参数。十分钟内运行 `node ~/.moli-web/setup.mjs proof 编号`，编号取网址中 `moli_check=` 后面的值。只有这次成功读页才能通过。`verify mcp` 只检查注册配置和服务。
 
@@ -81,7 +80,7 @@ node ~/.moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
 
 **WorkBuddy**　在「专家·技能·连接器 → 连接器 → 自定义连接器」中核对并启用 moli。**Antigravity CLI** 用 `agy mcp list` 检查注册。两个客户端都可新建任务，指定「用 moli 的 web 打开这个网址」，再核对回执。
 
-## 确认这次读网页用了 Moli
+## 确认这次读网页用了 Moli Web Fetch
 
 若使用 Claude Code 或 Codex，重启客户端，在实际项目的新终端执行下面两条命令。每个已接入的 CLI 会用唯一标识读取一次 example.com，消耗少量模型额度。旧回执无法通过验证。
 
@@ -96,7 +95,7 @@ node ~/.moli-web/setup.mjs logs
 
 | 入口 | 生效条件和排查方法 |
 | --- | --- |
-| Codex | 保留已有的搜索设置，注册必需的 Moli 服务。在实际项目中运行验证，检查配置档、启动参数和项目设置是否覆盖用户配置。 |
+| Codex | 保留已有的搜索设置，注册必需的 Moli Web Fetch 服务。在实际项目中运行验证，检查配置档、启动参数和项目设置是否覆盖用户配置。 |
 | Claude Code | 安装器把通用启动器放到 Bash 和 Zsh 的 PATH 前面。它同时传入 `CLAUDE_CODE_WEBFETCH_MCP_TOOL` 和 `--mcp-config`。用 `command -v claude` 检查，路径应为 `~/.moli-web/shims/claude`。此变量未公开承诺兼容，升级后请复验。 |
 | VS Code 中的 Claude Code | 安装器会为已有的默认用户目录配置启动器。其他配置档需将 `claudeCode.claudeProcessWrapper` 指向 `~/.moli-web/claude-vscode` 的绝对路径，重新加载窗口，在扩展里实际读一页并核对日志。 |
 
@@ -112,14 +111,14 @@ Claude Code 继续用自身的 WebFetch 处理 Markdown，WebSearch 保持原样
 
 | 类别与逐步对照 | 任务 |
 | --- | --- |
-| [静态网站 #522](cases/522.zh-CN.png) | 查 Kubernetes ConfigMap 限制。双方都答对，Moli 少用 token，耗时更长。 |
-| [动态网站 #227](cases/227.zh-CN.png) | 找商品首条评论。原版在页内查找后仍返回空值，Moli 一次读到。 |
+| [静态网站 #522](cases/522.zh-CN.png) | 查 Kubernetes ConfigMap 限制。双方都答对，Moli Web Fetch 少用 token，耗时更长。 |
+| [动态网站 #227](cases/227.zh-CN.png) | 找商品首条评论。原版在页内查找后仍返回空值，Moli Web Fetch 一次读到。 |
 | [热门网站 #460](cases/460.zh-CN.png) | 提取钉钉首页的四项客户数据。 |
-| [风控网站 #415](cases/415.zh-CN.png) | 原版读到 13 行验证页，Moli 读到 23 项赛事。 |
+| [风控网站 #415](cases/415.zh-CN.png) | 原版读到 13 行验证页，Moli Web Fetch 读到 23 项赛事。 |
 | [文章 #709](cases/709.zh-CN.png) | 对照技术文章里浏览器恢复时间的变化。 |
-| [文档正文 #456](cases/456.zh-CN.png) | 从 PDF 查 BERT 参数。Moli 读取 PDF 需要 Poppler。 |
+| [文档正文 #456](cases/456.zh-CN.png) | 从 PDF 查 BERT 参数。Moli Web Fetch 读取 PDF 需要 Poppler。 |
 | [网页内嵌媒体 #582](cases/582.zh-CN.png) | 从下载目录读取 Blender 文件大小。 |
-| [直接媒体文件 #261](cases/261.zh-CN.png) | 读取 WebM 音轨属性。Claude Code 原版答对，Moli 未答对。 |
+| [直接媒体文件 #261](cases/261.zh-CN.png) | 读取 WebM 音轨属性。Claude Code 原版答对，Moli Web Fetch 未答对。 |
 
 ## 六组结果
 
@@ -128,11 +127,11 @@ Claude Code 继续用自身的 WebFetch 处理 Markdown，WebSearch 保持原样
 | 客户端 | 读取方式 | 通过 | token 均值 / P50 / P95 | 秒数均值 / P50 / P95 |
 | --- | --- | ---: | ---: | ---: |
 | Codex 子代理 | 原版 | 361 / 811 (44.5%) | 36,197 / 29,219 / 60,948 | 12.33 / 9.62 / 23.08 |
-| Codex 子代理 | Moli | 598 / 811 (73.7%) | 27,543 / 24,609 / 48,171 | 15.96 / 14.30 / 30.37 |
+| Codex 子代理 | Moli Web Fetch | 598 / 811 (73.7%) | 27,543 / 24,609 / 48,171 | 15.96 / 14.30 / 30.37 |
 | Claude Code | 原版 | 394 / 811 (48.6%) | 23,149 / 16,132 / 48,791 | 8.99 / 7.93 / 16.41 |
-| Claude Code | Moli | 599 / 811 (73.9%) | 20,077 / 15,928 / 46,262 | 12.05 / 10.47 / 23.66 |
+| Claude Code | Moli Web Fetch | 599 / 811 (73.9%) | 20,077 / 15,928 / 46,262 | 12.05 / 10.47 / 23.66 |
 | Codex 进程 | 原版 | 364 / 811 (44.9%) | 40,181 / 38,244 / 62,998 | 19.59 / 17.85 / 30.50 |
-| Codex 进程 | Moli | 589 / 811 (72.6%) | 28,460 / 24,800 / 48,885 | 21.43 / 21.10 / 35.81 |
+| Codex 进程 | Moli Web Fetch | 589 / 811 (72.6%) | 28,460 / 24,800 / 48,885 | 21.43 / 21.10 / 35.81 |
 
 按表中三对的顺序，替换后平均耗时增加 29.5%、33.9%、9.4%，平均 token 减少 23.9%、13.3%、29.2%。动态网站的通过率提高 56.0 至 56.9 个百分点，风控网站提高 50.3 至 65.9 个百分点，静态网站提高 6.0 至 7.1 个百分点。常读 PDF 的用户请先安装 Poppler，确认能运行 `pdftotext`。
 

@@ -173,7 +173,7 @@ function toolList(unified) {
   const url = { type: 'string', description: 'Full http(s) address of the page' };
   if (!unified) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
     inputSchema: { type: 'object', properties: { url }, required: ['url'] }, annotations: readOnly, _meta: { 'anthropic/maxResultSizeChars': 500000 } }];
-  return [{ name: 'web', title: 'Moli Web', description: 'Use this browser for every URL open and find, including JavaScript pages and URLs from search results. Use offset to continue a long page.' +
+  return [{ name: 'web', title: 'Moli Web Fetch', description: 'Use this browser for every URL open and find, including JavaScript pages and URLs from search results. Use offset to continue a long page.' +
     (externalSearch ? ' Search the web by keyword only when needed.' : ' Use the host search tool for keyword queries only.'),
     inputSchema: { type: 'object', properties: {
       action: { type: 'string', enum: externalSearch ? ['open', 'find', 'search'] : ['open', 'find'] }, url,
@@ -192,7 +192,7 @@ async function main() {
     const ok = (result) => send({ jsonrpc: '2.0', id: m.id, result });
     if (m.method === 'initialize') ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       ...(unified && !externalSearch ? { instructions: 'Use moli web for all page reads (open and find). Reserve native web tools for keyword search only.' } : {}),
-      serverInfo: { name: 'moli', version: '0.3.1' } });
+      serverInfo: { name: 'moli', title: 'Moli Web Fetch', version: '0.3.2' } });
     else if (m.method === 'ping') ok({});
     else if (m.method === 'tools/list') ok({ tools: toolList(unified) });
     else if (m.method === 'tools/call') (async () => {
@@ -228,7 +228,7 @@ async function main() {
                 rmSync(join(dirname(file),name),{force:true});
             }
           }
-        } catch { console.error('Moli could not save the tool receipt.'); }
+        } catch { console.error('Moli Web Fetch could not save the tool receipt.'); }
       }
       if (process.env.MOLI_WEB_LOG) appendFileSync(process.env.MOLI_WEB_LOG, JSON.stringify({ tool: m.params.name, input: a, ok: !isError, ms: Date.now() - started, chars: text.length, ...(isError ? { error: text } : {}) }) + '\n');
       ok({ content: [{ type: 'text', text }], isError, _meta: status });
