@@ -1,5 +1,10 @@
 # Changelog · 版本记录
 
+## 0.3.3 — 2026-12-28
+
+- Run the latest installer again to update Moli Web Fetch while keeping the same clients and search settings.
+- 再次运行最新版安装脚本即可更新 Moli Web Fetch，保留已接入的客户端和搜索设置。
+
 ## 0.3.2 — 2026-12-28
 
 - Moli Web Fetch now has the same name in setup, MCP clients and reports. The guide links directly to both diagrams and the demo covers all six results.

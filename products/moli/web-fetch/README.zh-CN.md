@@ -8,9 +8,9 @@
 
 **适用场景**　Claude Code 替换 WebFetch 的取页服务。Codex 默认保留官方搜索并增加 Moli Web Fetch 读页。要强制使用 Moli Web Fetch，请看下方的 Codex 搜索设置。
 
-**安装**　把这句话交给你正在使用的 Agent。
+**安装或更新**　把这句话交给你的 Agent。
 
-> 请为当前用户全局安装 Moli Web Fetch，让我的 Agent 用它读取网页，保留 Codex 原有搜索设置。请参照 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 补齐依赖，下载并运行官方安装脚本，用当前客户端读取 probe 生成的网址，再用 proof 核对回执。
+> 请为当前用户全局安装 Moli Web Fetch，已安装就原地更新，保留现有客户端和搜索设置。请参照 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 补齐依赖，重新下载最新版安装脚本并无参数运行，用当前客户端读取 probe 生成的网址，再用 proof 核对回执。
 
 **恢复**
 
@@ -20,9 +20,9 @@
 
 ## Moli Web Fetch 接手了哪一步？
 
-### Codex 子代理
+### Codex
 
-给定网址后，`open` 打开网页，`find` 在页内定位内容。灰色的 `search` 用来搜关键词，811 题里一次也没用。图中是评测采用的整套替换方式，禁用原生 `web_search` 后由 Moli Web Fetch 的 `web` 工具接手。日常安装默认保留官方搜索。
+整套替换时，Codex 停用内置的 `web_search`，改用 MCP 服务 `moli` 的 `web` 工具。`open` 用本地浏览器打开网址，`find` 在页面正文里查找。启用搜索后，`search` 接收关键词。日常使用直接在当前会话里调用。图下方的子代理数据来自 811 题对照评测，所有题都给了网址，搜索调用为零。
 
 ![Codex 子代理用 Moli Web Fetch 打开和查找，811 题通过率从 44.5% 升至 73.7%，平均每题少用 23.9% 的 token](moli-web-fetch-codex.webp)
 
@@ -42,11 +42,15 @@ macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型�
 | 只装一个客户端 | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
 | 仅当前项目 | 在目标目录用安装器绝对路径加 `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
+再次运行最新版脚本即可更新 Moli Web Fetch。全局更新不带参数，项目更新在原项目目录加 `install --scope project`。更新时不设置 `MOLI_SEARCH_PROVIDER`，也不传 `--client`。已有的浏览器、客户端配置和卸载备份会保留。重启客户端后再验证。
+
 项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。
 
 ## Codex 搜索设置
 
-默认沿用 Codex 登录和原有搜索设置，不需要另配密钥。如果已经关闭了搜索，安装不会开启它。原生工具的三个动作共用一个开关，保留官方搜索时原生读页也可能被选中。想指定本次读取方式，可以说「用 moli 的 web 打开这个链接」，再核对回执。
+**沿用 Codex 官方搜索**　默认选 `native`。关键词仍交给已登录的 Codex，无需再登录或配置密钥。Moli Web Fetch 提供 `open` 和 `find`。两套读页工具都可用，指定「用 moli 的 web 打开这个链接」并核对回执即可确认本次调用。原来关闭搜索的用户会保留该设置。
+
+**让同一个 MCP 工具处理三个动作**　Codex 没有向 MCP 开放用当前登录代发原生搜索的接口。选 `openai` 可调用 OpenAI 独立搜索 API，需另配项目密钥。选 `moli` 使用 DuckDuckGo。
 
 | 安装时的 MOLI_SEARCH_PROVIDER | 关键词搜索 | 打开和查找 |
 | --- | --- | --- |
