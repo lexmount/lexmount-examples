@@ -559,7 +559,7 @@ test('an interrupted PATH launcher installation leaves the original CLI usable a
   assert.equal(run('uninstall').status, 0);
 });
 test('a default install replaces the whole Codex tool and removal restores the exact search policy', t => {
-  for (const policy of ['', 'web_search = "disabled"\n', 'web_search = "live"\n', "web_search='cached' # original\n"]) {
+  for (const policy of ['web_search = "live" # was web_search = "disabled"\n', '', 'web_search = "disabled"\n', 'web_search = "live"\n', "web_search='cached' # original\n"]) {
     const {home, config, run} = fixture(t);
     mkdirSync(join(home, '.codex'));
     const old = policy + '[features]\n';
@@ -569,7 +569,7 @@ test('a default install replaces the whole Codex tool and removal restores the e
     assert.match(current, /^web_search = "disabled"$/m);
     assert.equal(current.match(/^web_search *=/gm).length, 1);
     assert.doesNotMatch(current, /MOLI_OPENAI_API_KEY/);
-    const mode = policy.includes('disabled') ? 'off' : 'moli';
+    const mode = policy.startsWith('web_search = "disabled"') ? 'off' : 'moli';
     assert.ok(current.includes('MOLI_SEARCH_PROVIDER = "' + mode + '"'));
     assert.equal(run('uninstall').status, 0);
     assert.equal(readFileSync(config, 'utf8'), old);
@@ -724,4 +724,52 @@ test('updating a 0.3 native profile replaces web and keeps the pre-install polic
   }
   assert.equal(run('uninstall').status,0);
   assert.equal(readFileSync(config,'utf8'),original);
+});
+
+test('project search follows the policy Codex applied for that directory', t => {
+  for (const [user, effective, expected] of [['disabled','live','moli'], ['live','disabled','off']]) {
+    const {home,config} = fixture(t);
+    const cwd = join(home, 'workspace');
+    mkdirSync(join(home,'.codex'));
+    mkdirSync(join(cwd,'.codex'), {recursive:true});
+    writeFileSync(config, 'web_search = "' + user + '"\n');
+    writeFileSync(join(cwd,'.codex/config.toml'), 'web_search = "live"\n');
+    writeFileSync(join(home,'codex'), `#!${process.execPath}
+require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+  const {method,id,params} = JSON.parse(line);
+  if (!id) return;
+  if (method === 'initialize') console.log(JSON.stringify({id,result:{}}));
+  else if (method === 'config/read' && params.cwd === process.cwd())
+    console.log(JSON.stringify({id,result:{config:{web_search:'${effective}'}}}));
+  else process.exit(1);
+});
+`);
+    const env = {HOME:home, PATH:home+':'+process.env.PATH};
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../setup.mjs',import.meta.url)),
+      'install','--scope','project','--client','codex'], {env,cwd,encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+    const launcher = readFileSync(join(cwd,'.moli-web/codex'),'utf8');
+    assert.ok(launcher.includes('MOLI_SEARCH_PROVIDER="' + expected + '"'));
+    assert.ok(launcher.includes('web_search="disabled"'));
+  }
+});
+
+test('explicit search changes on update apply to all registered readers or none', t => {
+  const {home, run, failWrite} = fixture(t);
+  const hosts = ['first.json','second.json'].map(name=>join(home,name));
+  for (const file of hosts) assert.equal(run('install','--mcp-config',file).status,0);
+  const env = {HOME:home, PATH:home+':'+process.env.PATH, MOLI_SEARCH_PROVIDER:'moli'};
+  const setup = fileURLToPath(new URL('../setup.mjs',import.meta.url));
+  const modes = () => [join(home,'.moli-web/mcp.json'), ...hosts].map(path =>
+    JSON.parse(readFileSync(path)).mcpServers.moli.env.MOLI_SEARCH_PROVIDER);
+  const result = spawnSync(process.execPath,[setup,'install'],{env,cwd:home,encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(modes(),['moli','moli','moli']);
+  failWrite(hosts[1],home,[],{MOLI_SEARCH_PROVIDER:'off'});
+  assert.deepEqual(modes(),['moli','moli','moli']);
+  const off = spawnSync(process.execPath,[setup,'install'],{env:{...env,MOLI_SEARCH_PROVIDER:'off'},cwd:home,encoding:'utf8'});
+  assert.equal(off.status,0,off.stderr);
+  assert.deepEqual(modes(),['off','off','off']);
+  assert.equal(run('verify','mcp').status,0);
+  assert.ok(!existsSync(join(home,'.codex/config.toml')));
 });

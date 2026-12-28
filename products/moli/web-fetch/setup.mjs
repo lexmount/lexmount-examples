@@ -245,11 +245,19 @@ function codexOff() {
 function searchLine(text) {
   return text.split(/^\s*\[/m)[0].match(/^[ \t]*(?:web_search|"web_search"|'web_search')[ \t]*=.*$/m);
 }
-function codexProvider() {
+async function codexProvider() {
   if (requested) return requested;
   if (previous.codexSearch === 'off') return 'off';
-  const sources = project ? [read(config), read(join(dirname(DIR), '.codex/config.toml'))] : [originalConfig()];
-  return sources.some(raw => /=\s*["']disabled["']/.test(searchLine(raw)?.[0] || '')) ? 'off' : 'moli';
+  // Let Codex decide which project layers are trusted, including parent directories.
+  if (project) {
+    const cli = has('codex');
+    const effective = cli && await codexConfig(cli).catch(() => null);
+    if (effective?.web_search) return effective.web_search === 'disabled' ? 'off' : 'moli';
+  }
+  // If config/read is unavailable, never use a local file to re-enable disabled search.
+  const fallback = project ? [read(config), read(join(dirname(DIR), '.codex/config.toml'))] : [originalConfig()];
+  const disabled = raw => /^[^=]*=\s*["']disabled["']/.test(searchLine(raw)?.[0] || '');
+  return fallback.some(disabled) ? 'off' : 'moli';
 }
 function codexOn(moli, provider) {
   if (project) {
@@ -381,6 +389,13 @@ function planHost(file, spec) {
   if (!isDeepStrictEqual(JSON.parse(next), data)) throw Error('Cannot safely update ' + file);
   return { record, next, raw };
 }
+function saveReaders(spec, plans) {
+  save(portable, q({ mcpServers: { moli: spec } }) + '\n');
+  for (const { record, raw, next } of plans) {
+    if (hostConfig(record.file).raw !== raw) throw Error('Concurrent edit in ' + record.file);
+    if (next !== raw) save(record.file, next);
+  }
+}
 function restoreHost({ file, spec, created, addedMap, blank }) {
   const { raw, data } = hostConfig(file);
   if (data.mcpServers?.moli === undefined) return;
@@ -496,7 +511,7 @@ function show(history) {
 }
 // Read the merged settings for this working directory, not just the user's TOML.
 // Only a real tool receipt can confirm that the configured backend also worked.
-async function checkCodex(cli) {
+async function codexConfig(cli) {
   const app = spawn(cli, ['app-server'], {
     stdio: ['pipe', 'pipe', 'ignore'],
     timeout: 10000,
@@ -528,23 +543,7 @@ async function checkCodex(cli) {
       }
       if (msg.error) break;
       if (msg.id !== 2) continue;
-      const effective = msg.result?.config,
-        server = effective?.mcp_servers?.moli;
-      if (effective?.web_search !== 'disabled')
-        throw Error(
-          'Native web is not disabled here. Check the project, profile and managed web_search settings.',
-        );
-      if (
-        !server?.enabled ||
-        server.env?.MOLI_SEARCH_PROVIDER !== previous.codexSearch ||
-        !server.required ||
-        server.env?.MOLI_WEB_STATUS !== CX ||
-        q(server.args) !== q([join(DIR, 'server.mjs'), '--tools', 'web'])
-      )
-        throw Error(
-          'Expected the required Moli Web Fetch server in this project. Check CODEX_HOME and MCP overrides.',
-        );
-      return;
+      return msg.result?.config;
     }
     throw failure || Error('Codex did not return effective settings for this directory.');
   } finally {
@@ -552,6 +551,24 @@ async function checkCodex(cli) {
     app.stdin.destroy();
     app.kill();
   }
+}
+async function checkCodex(cli) {
+  const effective = await codexConfig(cli);
+  const server = effective?.mcp_servers?.moli;
+  if (effective?.web_search !== 'disabled')
+    throw Error(
+      'Native web is not disabled here. Check the project, profile and managed web_search settings.',
+    );
+  if (
+    !server?.enabled ||
+    server.env?.MOLI_SEARCH_PROVIDER !== previous.codexSearch ||
+    !server.required ||
+    server.env?.MOLI_WEB_STATUS !== CX ||
+    q(server.args) !== q([join(DIR, 'server.mjs'), '--tools', 'web'])
+  )
+    throw Error(
+      'Expected the required Moli Web Fetch server in this project. Check CODEX_HOME and MCP overrides.',
+    );
 }
 async function verify(client) {
   const id = randomUUID(),
@@ -761,7 +778,7 @@ async function configure(client) {
   } finally {
     if (stage) rmSync(stage, { force: true, recursive: true });
   }
-  const provider = cx ? codexProvider() : previous.codexSearch;
+  const provider = cx ? await codexProvider() : previous.codexSearch;
   const reader = requested || 'off';
   const spec = entry(process.env.MOLI_BINARY, reader);
   const targets = new Set(hosts.map((h) => h.file));
@@ -780,11 +797,7 @@ async function configure(client) {
     if (staging || HERE !== realpathSync(DIR))
       for (const f of ['server.mjs', 'setup.mjs']) save(join(DIR, f), read(join(HERE, f)));
     if (project && !existsSync(join(DIR, '.gitignore'))) save(join(DIR, '.gitignore'), '*\n');
-    save(portable, q({ mcpServers: { moli: spec } }) + '\n');
-    for (const { record, raw, next } of plans) {
-      if (hostConfig(record.file).raw !== raw) throw Error('Concurrent edit in ' + record.file);
-      if (next !== raw) save(record.file, next);
-    }
+    saveReaders(spec, plans);
     save(
       manifest,
       q({
@@ -877,7 +890,7 @@ else if (refresh) {
   if (previous.editor) editorText();
   const migrate = (project ? existsSync(launcher) : previous.codex) &&
     (['native', 'openai'].includes(previous.codexSearch) || (requested && requested !== previous.codexSearch));
-  const provider = migrate ? codexProvider() : previous.codexSearch;
+  const provider = migrate ? await codexProvider() : previous.codexSearch;
   if (migrate) {
     if (!spec.env?.MOLI_BINARY || (project && !lstatSync(launcher).isFile()))
       throw Error('Check the installed browser and Codex launcher before updating.');
@@ -887,13 +900,24 @@ else if (refresh) {
       : 'MOLI_BINARY = ' + q(spec.env.MOLI_BINARY);
     if (!registration?.includes(binary))
       throw Error('Check the installed Codex browser before updating.');
-    runtime.push(manifest, ...(project ? [launcher] : [state, config]));
+    runtime.push(...(project ? [launcher] : [state, config]));
   }
+  const registration = { ...previous, codexSearch: provider };
+  let plans;
+  if (requested && requested !== previous.readerSearch) {
+    if (!isDeepStrictEqual(spec, entry(spec.env?.MOLI_BINARY, previous.readerSearch)))
+      throw Error('Check the modified MCP registration in ' + portable);
+    spec.env.MOLI_SEARCH_PROVIDER = requested;
+    plans = hosts.map(({ file }) => planHost(file, spec));
+    runtime.push(portable, ...hosts.map(({ file }) => file));
+    registration.readerSearch = requested;
+    registration.hosts = plans.map(({ record }) => record);
+  }
+  if (migrate || plans) runtime.push(manifest);
   applySettings(runtime, () => {
-    if (migrate) {
-      codexOn(spec.env.MOLI_BINARY, provider);
-      save(manifest, q({ ...previous, codexSearch: provider }));
-    }
+    if (migrate) codexOn(spec.env.MOLI_BINARY, provider);
+    if (plans) saveReaders(spec, plans);
+    if (migrate || plans) save(manifest, q(registration));
     for (const name of ['server.mjs', 'setup.mjs']) save(join(DIR, name), readFileSync(join(HERE, name), 'utf8'));
   });
   if (provider) console.log('Codex web:', searchMessage[provider]);
