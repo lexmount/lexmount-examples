@@ -37,6 +37,8 @@ sh moli-web-fetch.sh install --client mcp
 node ~/.moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
 ```
 
+长网页按段返回。下一段的起点见返回内容，例如 `node ~/.moli-web/setup.mjs fetch 网址 20000`。
+
 若宿主允许管理工具，请将网页读取指定为 `moli.web`，或关闭与它竞争的原生读取工具。WorkBuddy 可从[工具管控](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Permission-Modes)检查。宿主不提供控制项时，Moli 和原版可能同时可用。手动导入的配置需从宿主移除，安装器写入的条目会自动恢复。
 
 **验证宿主**　重启宿主，运行 `node ~/.moli-web/setup.mjs probe`，让它用日常网页工具读取输出的完整网址，保留查询参数。十分钟内运行 `node ~/.moli-web/setup.mjs proof 编号`，编号取网址中 `moli_check=` 后面的值。只有这次成功读页才能通过。`verify mcp` 只检查注册配置和服务。

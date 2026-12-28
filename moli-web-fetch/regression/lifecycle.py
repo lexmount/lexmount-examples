@@ -85,6 +85,9 @@ def exercise(root, clients):
         bin_dir.mkdir()
         (bin_dir / 'node').symlink_to(shutil.which('node'))
         env['PATH'] = str(bin_dir) + ':/bin:/usr/bin'
+        for name in ('claude', 'codex', 'moli'):
+            if shutil.which(name, path=env['PATH']):
+                raise RuntimeError(f'Standalone scenario requires a system PATH without {name}')
         profiles = [home / '.workbuddy/mcp.json', home / '.gemini/config/mcp_config.json']
         for profile in profiles:
             profile.parent.mkdir(parents=True)
@@ -127,6 +130,16 @@ def exercise(root, clients):
         config = json.loads(profile.read_text())
         config['mcpServers']['later'] = {'command': 'unrelated'}
         profile.write_text(json.dumps(config, indent=2))
+        # Simulate a host rewriting JSON and upgrading to a relocated browser.
+        replacement = root / 'replacement'
+        replacement.write_text('#!/bin/sh\nprintf "%020020dEND" 1\n')
+        replacement.chmod(0o700)
+        env['MOLI_BINARY'] = str(replacement)
+        call('sh', script, 'install', '--mcp-config', profile)
+        assert json.loads(profile.read_text())['mcpServers']['moli']['env']['MOLI_BINARY'] == str(replacement)
+        assert 'END' not in manage('fetch', url)
+        assert manage('fetch', url, '20000').strip().endswith('END')
+        manage('fetch', url, '-1', success=False)
         occupied = home / 'occupied.json'
         occupied.write_text('{"mcpServers":{"moli":{"command":"keep"}}}')
         call('sh', script, 'install', '--mcp-config', occupied, success=False)

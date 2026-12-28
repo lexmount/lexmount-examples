@@ -327,7 +327,13 @@ function planHost(file, spec) {
   let next;
   if (server !== undefined) {
     if (isDeepStrictEqual(server, spec)) next = raw;
-    else next = raw.replace(q(server), () => q(spec));
+    else {
+      next = raw.replace(q(server), () => q(spec));
+      if (next === raw) {
+        data.mcpServers.moli = spec;
+        next = JSON.stringify(data, null, 2) + '\n';
+      }
+    }
   } else {
     const marker = data.mcpServers ? /"mcpServers"\s*:\s*\{/ : /^\s*\{/;
     const fragment = data.mcpServers ? '"moli":' + q(spec) : '"mcpServers":' + q({ moli: spec });
@@ -363,7 +369,7 @@ function restoreHost({ file, spec, created, addedMap }) {
     else save(file, exact ? next : JSON.stringify(data, null, 2) + '\n');
   };
 }
-function portableRead(url) {
+function portableRead(url, offset = 0) {
   const server = JSON.parse(read(portable)).mcpServers.moli;
   const expected = entry(server.env.MOLI_BINARY);
   if (!isDeepStrictEqual(server, expected)) throw Error('Check ' + portable);
@@ -371,7 +377,7 @@ function portableRead(url) {
     jsonrpc: '2.0',
     id: 1,
     method: 'tools/call',
-    params: { name: 'web', arguments: { action: 'open', url } },
+    params: { name: 'web', arguments: { action: 'open', url, offset } },
   };
   const out = execFileSync(node, expected.args, {
     env: { ...process.env, ...expected.env },
@@ -795,8 +801,11 @@ else if (action === 'proof' && /^[a-f0-9-]{36}$/.test(arg) && !value) {
     );
   if (!hit) throw Error('No successful read for this ID within ten minutes.');
   console.log('Moli Web Fetch OK', hit.at, hit.ms + ' ms', hit.check);
-} else if (action === 'fetch' && arg && !value) console.log(portableRead(arg));
-else if (action === 'verify' && !value && (!arg || ['claude', 'codex', 'mcp'].includes(arg))) {
+} else if (action === 'fetch' && arg && !extra.length) {
+  if (value !== undefined && (!/^\d+$/.test(value) || Number(value) > 0x7fffffff))
+    throw Error('Expected a non-negative character offset up to 2147483647.');
+  console.log(portableRead(arg, Number(value || 0)));
+} else if (action === 'verify' && !value && (!arg || ['claude', 'codex', 'mcp'].includes(arg))) {
   const clients = [];
   if (arg) clients.push(arg);
   else {
@@ -826,5 +835,5 @@ else if (
   reportInstall(await install(value || 'both'));
 else
   throw Error(
-    'Usage: ./install.sh [install [--client mcp|codex|claude|both] [--scope project]|install --mcp-config FILE|fetch URL|probe|proof ID|status|logs|verify [mcp|codex|claude]|uninstall]',
+    'Usage: ./install.sh [install [--client mcp|codex|claude|both] [--scope project]|install --mcp-config FILE|fetch URL [OFFSET]|probe|proof ID|status|logs|verify [mcp|codex|claude]|uninstall]',
   );

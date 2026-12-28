@@ -37,6 +37,8 @@ sh moli-web-fetch.sh install --client mcp
 node ~/.moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
 ```
 
+For long pages, pass the next character offset printed in the response, e.g. `node ~/.moli-web/setup.mjs fetch URL 20000`.
+
 Set the host's reader to `moli.web` or disable competing built-in readers where supported. Without such controls both routes can remain available. The installer removes entries it manages. Remove manual imports separately.
 
 **Check the host** after restarting it. Run `node ~/.moli-web/setup.mjs probe` and ask the host to open the entire printed URL with its usual web tool. Within ten minutes, run `node ~/.moli-web/setup.mjs proof ID` using the value after `moli_check=`. This checks the actual read. The `verify mcp` command checks registration and the service alone.
