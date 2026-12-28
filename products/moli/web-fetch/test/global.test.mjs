@@ -593,3 +593,13 @@ test('reader accepts a 0.2 profile but rejects a missing provider on a current p
   assert.equal(check.status, 0, check.stderr);
   assert.equal(run('fetch', 'https://example.com/').status, 0);
 });
+test('a misspelled provider stops before downloading or changing the user profile', (t) => {
+  const {home, run} = fixture(t, {MOLI_SEARCH_PROVIDER: 'natvie'});
+  rmSync(join(home, 'moli'));
+  writeFileSync(join(home, 'curl'), '#!/bin/sh\ntouch "$HOME/download-started"\nexit 1\n', {mode: 0o755});
+  const before = readdirSync(home);
+  const result = run('install', '--client', 'mcp');
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(readdirSync(home), before);
+  assert.match(result.stderr, /Invalid MOLI_SEARCH_PROVIDER/);
+});

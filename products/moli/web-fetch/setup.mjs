@@ -701,6 +701,7 @@ async function install(client) {
   }
 }
 async function configure(client) {
+  if (!['native', 'off', 'openai', 'moli'].includes(provider)) throw Error('Invalid MOLI_SEARCH_PROVIDER');
   const cx = client === 'codex' || (client === 'both' && has('codex'));
   const cc = client === 'claude' || (client === 'both' && has('claude'));
   if ((cx && !has('codex')) || (cc && !has('claude'))) throw Error('Requested CLI not found on PATH.');
@@ -745,7 +746,6 @@ async function configure(client) {
   } finally {
     if (stage) rmSync(stage, { force: true, recursive: true });
   }
-  if (!['native', 'off', 'openai', 'moli'].includes(provider)) throw Error('Invalid MOLI_SEARCH_PROVIDER');
   const spec = entry(process.env.MOLI_BINARY, provider);
   const targets = new Set(hosts.map((h) => h.file));
   if (!project && client === 'both') {
