@@ -1,6 +1,10 @@
-# Changelog · 版本记录
+# Lexmount Examples · Changelog · 版本记录
+
+[Release guide · 发布指南](RELEASING.md)
 
 ## 0.5.0 — 2026-12-28
+
+### [Moli Web Fetch](products/moli/web-fetch/)
 
 - Moli searches DuckDuckGo by default. With an OpenAI project key you can route just keyword searches to OpenAI. The report now shows pass rates without bars and includes per-query data for four agent configurations.
 - Moli 默认用 DuckDuckGo 搜索。配置 OpenAI 项目密钥后，可单独切换关键词搜索。报告去掉了通过率进度条，并提供四组逐题数据。
