@@ -603,3 +603,42 @@ test('a misspelled provider stops before downloading or changing the user profil
   assert.deepEqual(readdirSync(home), before);
   assert.match(result.stderr, /Invalid MOLI_SEARCH_PROVIDER/);
 });
+test('fresh MCP profiles may start empty, and later host edits must survive removal', (t) => {
+  for (const initial of ['', ' \n\t', '{"mcpServers":{}}']) {
+    const { home, run } = fixture(t);
+    const profile = join(home, 'mcp.json');
+    writeFileSync(profile, initial);
+    for (let i = 0; i < 2; i++) {
+      const result = run('install', '--mcp-config', profile);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(JSON.parse(readFileSync(profile)).mcpServers.moli);
+    }
+    assert.equal(run('uninstall').status, 0);
+    assert.equal(readFileSync(profile, 'utf8'), initial);
+    assert.equal(run('install', '--mcp-config', profile).status, 0);
+    const data = JSON.parse(readFileSync(profile));
+    data.mcpServers.other = {command: 'other'};
+    writeFileSync(profile, JSON.stringify(data));
+    assert.equal(run('uninstall').status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(profile)), {mcpServers: {other: {command: 'other'}}});
+    writeFileSync(profile, '{"mcpServers":');
+    assert.notEqual(run('install', '--mcp-config', profile).status, 0);
+    assert.equal(readFileSync(profile, 'utf8'), '{"mcpServers":');
+  }
+});
+
+test('Codex reports the installed search mode on install and status', (t) => {
+  for (const [mode, message] of [
+    ['native', /native search settings preserved/i],
+    ['off', /search disabled/i],
+    ['openai', /OpenAI.*MOLI_OPENAI_API_KEY/],
+    ['moli', /DuckDuckGo/],
+  ]) {
+    const {run} = fixture(t, mode === 'native' ? {} : {MOLI_SEARCH_PROVIDER: mode});
+    for (const result of [run('install', '--client', 'codex'), run('status')]) {
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, message);
+      if (mode !== 'moli') assert.doesNotMatch(result.stdout, /DuckDuckGo/);
+    }
+  }
+});

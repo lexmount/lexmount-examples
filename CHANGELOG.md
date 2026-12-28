@@ -1,5 +1,10 @@
 # Changelog · 版本记录
 
+## 0.3.1 — 2026-12-28
+
+- Register Moli in empty MCP profiles and restore the original file on removal. Codex setup and status now report the installed search mode.
+- 支持在空白 MCP 配置中注册 Moli，卸载时恢复原文件。Codex 安装和状态提示会显示实际配置的搜索方式。
+
 ## 0.3.0 — 2026-12-28
 
 - Browse examples by product. The local reader now lives in `products/moli/web-fetch/`. The standalone installer keeps its filename.

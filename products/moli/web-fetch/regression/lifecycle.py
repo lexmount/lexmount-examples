@@ -19,6 +19,24 @@ def run(env, cwd, *cmd, stdin=None, success=True):
     return r.stdout
 
 
+def codex_items(call, prompt):
+    out = call('codex', 'exec', '--ephemeral', '--skip-git-repo-check', '--json',
+               '--disable', 'shell_tool', prompt)
+    events = [json.loads(line) for line in out.splitlines() if line.startswith('{')]
+    return [e['item'] for e in events if e.get('type') == 'item.completed']
+
+
+def check_search(call):
+    items = codex_items(call, 'Search by keyword for the official Kubernetes ConfigMap documentation. '
+                       'Return the first result URL only. Do not open any pages.')
+    actions = [i.get('action', {}).get('type') for i in items if i.get('type') == 'web_search']
+    assert actions and set(actions) == {'search'}, f'Expected native keyword search, got {actions}'
+    assert not any(i.get('type') == 'mcp_tool_call' for i in items), 'Unexpected MCP call during search'
+    assert any('kubernetes.io/' in i.get('text', '') for i in items if i.get('type') == 'agent_message'), \
+        'No Kubernetes result'
+    print('Codex native search OK', flush=True)
+
+
 def read_native(call, client):
     url = "https://quotes.toscrape.com/"
     prompt = f"Open {url} with the built-in web tool. Return only the author of the first quote. Do not search."
@@ -32,10 +50,7 @@ def read_native(call, client):
         assert any(c.get('tool_use_id') in ids and not c.get('is_error') for c in content), 'No native WebFetch'
         answer = events[-1].get('result', '')
     else:
-        out = call('codex', 'exec', '--ephemeral', '--skip-git-repo-check', '--json',
-                   '--disable', 'shell_tool', prompt)
-        events = [json.loads(line) for line in out.splitlines() if line.startswith('{')]
-        items = [e['item'] for e in events if e.get('type') == 'item.completed']
+        items = codex_items(call, prompt)
         assert any(i.get('type') == 'web_search' and i.get('action', {}).get('url') == url for i in items), 'No native open'
         answer = ' '.join(i.get('text', '') for i in items if i.get('type') == 'agent_message')
     assert 'albert einstein' in answer.lower(), f'{client}: unexpected author {answer[:100]!r}'
@@ -50,7 +65,7 @@ def exercise(root, clients):
     env = dict(os.environ, HOME=str(home), SHELL='/bin/bash', CODEX_HOME=str(home / '.codex'),
                XDG_CONFIG_HOME=str(home / '.config'), CLAUDE_CONFIG_DIR=str(home / '.claude'))
     for key in ['CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_WEBFETCH_MCP_TOOL',
-                'MOLI_WEB_LOG', 'MOLI_WEB_STATUS', 'BASH_ENV', 'ZDOTDIR']:
+                'MOLI_SEARCH_PROVIDER', 'MOLI_OPENAI_API_KEY', 'MOLI_WEB_LOG', 'MOLI_WEB_STATUS', 'BASH_ENV', 'ZDOTDIR']:
         env.pop(key, None)
     env['PATH'] = os.pathsep.join(p for p in os.get_exec_path() if p and
                                   not Path(p).resolve().as_posix().endswith(('/.moli-web', '/.moli-web/shims')))
@@ -102,6 +117,8 @@ def exercise(root, clients):
     for client in clients:
         call('sh', script, 'install', '--client', client)
         print(manage('verify', client).strip(), flush=True)
+        if client == 'codex':
+            check_search(call)
     for _ in range(2):
         call('sh', script, 'install', '--mcp-config', host)
     print(manage('verify', 'mcp').strip(), flush=True)

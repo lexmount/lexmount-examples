@@ -308,11 +308,13 @@ function entry(binary, mode) {
   };
 }
 const object = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+// Some clients create an empty file before the first server is registered.
+const blankProfile = (raw) => /^[ \t\r\n]*$/.test(raw);
 function hostConfig(file) {
   const raw = existsSync(file) ? read(file) : '{}';
   let data;
   try {
-    data = JSON.parse(raw);
+    data = blankProfile(raw) ? {} : JSON.parse(raw);
   } catch {
     throw Error('Expected strict JSON in ' + file);
   }
@@ -352,24 +354,25 @@ function planHost(file, spec) {
     spec,
     created: prior?.created ?? !existsSync(file),
     addedMap: prior?.addedMap ?? !data.mcpServers,
+    blank: blankProfile(raw) ? raw : prior?.blank,
   };
-  const root = raw.indexOf('{');
-  const map = data.mcpServers ? member(raw, root, 'mcpServers').value : root;
-  let next = raw;
+  let next = blankProfile(raw) ? '{}' : raw;
+  const root = next.indexOf('{');
+  const map = data.mcpServers ? member(next, root, 'mcpServers').value : root;
   if (server !== undefined) {
     const { value, end } = member(raw, map, 'moli');
     if (!isDeepStrictEqual(server, spec)) next = raw.slice(0, value) + q(spec) + raw.slice(end);
   } else {
     const fragment = data.mcpServers ? '"moli":' + q(spec) : '"mcpServers":' + q({ moli: spec });
     const comma = Object.keys(data.mcpServers || data).length ? ',' : '';
-    next = raw.slice(0, map + 1) + fragment + comma + raw.slice(map + 1);
+    next = next.slice(0, map + 1) + fragment + comma + next.slice(map + 1);
   }
   data.mcpServers ??= {};
   data.mcpServers.moli = spec;
   if (!isDeepStrictEqual(JSON.parse(next), data)) throw Error('Cannot safely update ' + file);
   return { record, next, raw };
 }
-function restoreHost({ file, spec, created, addedMap }) {
+function restoreHost({ file, spec, created, addedMap, blank }) {
   const { raw, data } = hostConfig(file);
   if (data.mcpServers?.moli === undefined) return;
   if (!isDeepStrictEqual(data.mcpServers.moli, spec))
@@ -387,6 +390,7 @@ function restoreHost({ file, spec, created, addedMap }) {
   return () => {
     if (raw !== read(file)) throw Error('Concurrent edit in ' + file);
     if (created && !Object.keys(data).length) rmSync(file);
+    else if (!Object.keys(data).length && typeof blank === 'string' && blankProfile(blank)) save(file, blank);
     else save(file, next);
   };
 }
@@ -432,6 +436,12 @@ const receipts = (f) =>
         return [];
       }
     });
+const searchMessage = {
+  native: 'Native search settings preserved. Native page tools may still be available.',
+  off: 'Search disabled. Moli provides open and find only.',
+  moli: 'Moli search via DuckDuckGo. Native web disabled.',
+  openai: 'OpenAI standalone search requires MOLI_OPENAI_API_KEY. Native web disabled.',
+};
 function show(history) {
   if (existsSync(portable)) console.log('MCP configuration:', portable);
   for (const h of hosts)
@@ -444,6 +454,7 @@ function show(history) {
   const launchers = [launcher, wrapper].filter(existsSync);
   if (project && launchers.length) console.log('Launchers:', launchers);
   if (previous.codex) console.log('Codex config:', read(config).includes(begin) ? config : 'absent');
+  if (previous.codexSearch) console.log('Codex web:', searchMessage[previous.codexSearch]);
   if (!project && existsSync(mcp))
     console.log('Claude shell:', rcs.filter((f) => read(f).includes(begin)).join(', ') || 'absent');
   if (previous.editor) console.log('VS Code:', read(editor).includes(q(editorWrapper)) ? editor : 'absent');
@@ -802,10 +813,7 @@ function reportInstall({ cx, cc, settings, targets }) {
       ? 'Use ./.moli-web/codex or ./.moli-web/claude'
       : '— restart clients, then run node ~/.moli-web/setup.mjs verify.',
   );
-  if (cx)
-    console.log(
-      'Codex web: no extra key needed. Default search uses Moli with DuckDuckGo unless OpenAI is configured.',
-    );
+  if (cx) console.log('Codex web:', searchMessage[provider]);
 }
 const [arg, value, ...extra] = args;
 if (action === 'resolve-claude' || action === 'resolve-codex') {
