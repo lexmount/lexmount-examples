@@ -48,7 +48,7 @@ Set the host's reader to `moli.web` or disable competing built-in readers where 
 ### WorkBuddy and Antigravity
 
 - **WorkBuddy 5.13.2**. Restart, open Connectors → Custom connectors, inspect the command, trust and enable moli, then start a new task. Hy4.1 flash used WebFetch for an ordinary URL request. Asking for moli’s web tool produced a matching receipt.
-- **Antigravity CLI**. Check `agy login --status` first. If you need to sign in, run `agy login`. If you see “No plan found”, check [account eligibility](https://antigravity.google/docs/faq/) before retrying. Personal accounts can use the free tier. Run `agy mcp list` after installation. An enabled server confirms registration. Check an actual page read separately.
+- **Antigravity CLI**. Check `agy login --status` first. If you need to sign in, run `agy login`. If you see “No plan found”, check [account eligibility](https://antigravity.google/docs/faq/) before retrying. Eligible personal accounts can use the free tier. For a work account, check your [Workspace plan](https://antigravity.google/docs/workspace/). [Google Cloud trial credits](https://docs.cloud.google.com/free/docs/free-cloud-features) do not cover Antigravity. Run `agy mcp list` after installation. An enabled server confirms registration. Check an actual page read separately.
 
 From this directory run `python3 regression/host.py workbuddy` or `python3 regression/host.py antigravity` on demand.
 

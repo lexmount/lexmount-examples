@@ -48,7 +48,7 @@ node ~/.moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
 ### WorkBuddy 和 Antigravity
 
 - **WorkBuddy 5.13.2**　重启后打开「专家·技能·连接器 → 连接器 → 自定义连接器」，核对命令，首次信任并启用 moli，再建任务。实测 Hy4.1 flash 普通提问选了 WebFetch，指定「用 moli 的 web 打开这个网址」后才拿到回执。
-- **Antigravity CLI**　先用 `agy login --status` 查看登录状态，尚未登录时运行 `agy login`。如果出现“No plan found”，请先检查[账号是否符合条件](https://antigravity.google/docs/faq/)。个人账号可使用免费档。安装后用 `agy mcp list` 确认 moli 已启用。列表只证明服务已注册。用下面的回归命令检查实际读取。
+- **Antigravity CLI**　先用 `agy login --status` 查看登录状态，尚未登录时运行 `agy login`。如果出现“No plan found”，请先检查[账号是否符合条件](https://antigravity.google/docs/faq/)。符合条件的个人账号可用免费档。公司账号请查看 [Workspace 套餐要求](https://antigravity.google/docs/workspace/)。[Google Cloud 试用赠金](https://docs.cloud.google.com/free/docs/free-cloud-features)不能用于 Antigravity。安装后用 `agy mcp list` 确认 moli 已启用。列表只证明服务已注册。用下面的回归命令检查实际读取。
 
 在案例目录按需运行 `python3 regression/host.py workbuddy` 或 `python3 regression/host.py antigravity`。
 
