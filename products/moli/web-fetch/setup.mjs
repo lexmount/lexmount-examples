@@ -204,8 +204,8 @@ ${end}
 }
 const searchBlock = begin + '\nweb_search = "disabled"\n' + end + '\n';
 const requested = process.env.MOLI_SEARCH_PROVIDER;
-if (action === 'install' && requested && !['off', 'moli', 'openai'].includes(requested))
-  throw Error('Invalid MOLI_SEARCH_PROVIDER. Use moli, openai or off.');
+if (action === 'install' && requested && !['off', 'moli', 'openai', 'codex'].includes(requested))
+  throw Error('Invalid MOLI_SEARCH_PROVIDER. Use moli, codex, openai or off.');
 function originalConfig() {
   const raw = read(config);
   if (!raw.includes(begin) && !raw.includes(end) && !existsSync(state)) return raw;
@@ -291,7 +291,7 @@ function searchAssignment(text) {
 }
 async function codexProvider() {
   if (requested) return requested;
-  if (previous.codexSearch === 'off' || previous.codexSearch === 'openai') return previous.codexSearch;
+  if (['off', 'openai', 'codex'].includes(previous.codexSearch)) return previous.codexSearch;
   // Let Codex decide which project layers are trusted, including parent directories.
   if (project) {
     const cli = has('codex');
@@ -303,6 +303,7 @@ async function codexProvider() {
 }
 function codexOn(moli, provider) {
   const envVars = provider === 'openai' ? ['MOLI_OPENAI_API_KEY'] : [];
+  const login = provider === 'codex' ? dirname(config) : null;
   if (project) {
     const options = {
       web_search: 'disabled',
@@ -313,6 +314,7 @@ function codexOn(moli, provider) {
       'mcp_servers.moli.env.MOLI_BINARY': moli,
       'mcp_servers.moli.env.MOLI_WEB_STATUS': CX,
       'mcp_servers.moli.env.MOLI_SEARCH_PROVIDER': provider,
+      ...(login ? { 'mcp_servers.moli.env.MOLI_CODEX_HOME': login } : {}),
       'mcp_servers.moli.env_vars': envVars,
     };
     const flags = Object.entries(options)
@@ -336,7 +338,7 @@ function codexOn(moli, provider) {
 required = true
 command = ${q(node)}
 args = [${q(join(DIR, 'server.mjs'))}, "--tools", "web"]
-env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)}, MOLI_SEARCH_PROVIDER = ${q(provider)} }
+env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)}, MOLI_SEARCH_PROVIDER = ${q(provider)}${login ? `, MOLI_CODEX_HOME = ${q(login)}` : ''} }
 env_vars = ${q(envVars)}
 omit_tools_from = ["deferred"]
 ${end}\n`;
@@ -505,6 +507,7 @@ const receipts = (f) =>
     });
 const searchMessage = {
   off: 'Search disabled. Moli Web Fetch provides open and find only.',
+  codex: 'Codex login search (beta). Moli handles open and find. Native web disabled.',
   openai: 'OpenAI Web Search (MOLI_OPENAI_API_KEY). Moli handles open and find. Native web disabled.',
   moli: 'Moli search via DuckDuckGo. Native web disabled.',
 };
@@ -606,6 +609,7 @@ async function checkCodex(cli) {
   if (
     !server?.enabled ||
     server.env?.MOLI_SEARCH_PROVIDER !== previous.codexSearch ||
+    (previous.codexSearch === 'codex' && server.env?.MOLI_CODEX_HOME !== dirname(config)) ||
     !server.required ||
     server.env?.MOLI_WEB_STATUS !== CX ||
     q(server.args) !== q([join(DIR, 'server.mjs'), '--tools', 'web'])
@@ -779,6 +783,7 @@ async function install(client) {
 }
 async function configure(client) {
   const cx = client === 'codex' || (client === 'both' && has('codex'));
+  if (requested === 'codex' && !cx) throw Error('Codex login search requires the Codex client.');
   const cc = client === 'claude' || (client === 'both' && has('claude'));
   if ((cx && !has('codex')) || (cc && !has('claude'))) throw Error('Requested CLI not found on PATH.');
   if (!project && cx) {
@@ -827,7 +832,7 @@ async function configure(client) {
     if (stage) rmSync(stage, { force: true, recursive: true });
   }
   const provider = cx ? await codexProvider() : previous.codexSearch;
-  const reader = requested || 'off';
+  const reader = requested === 'codex' ? 'off' : requested || 'off';
   const spec = entry(process.env.MOLI_BINARY, reader);
   const targets = new Set(hosts.map((h) => h.file));
   if (!project && client === 'both') {
@@ -928,7 +933,6 @@ else if (action === 'proof' && /^[a-f0-9-]{36}$/.test(arg) && !value) {
   throw Error('Restore the original CODEX_HOME and XDG_CONFIG_HOME before changing the installation.');
 else if (action === 'uninstall' && !arg) uninstall();
 else if (refresh) {
-  // Only legacy native profiles still need to switch off the built-in web tool.
   const runtime = ['server.mjs', 'setup.mjs'].map(name => join(DIR, name));
   const spec = JSON.parse(read(portable)).mcpServers?.moli;
   if (!Array.isArray(previous.hosts) || spec?.args?.[0] !== runtime[0] ||
@@ -952,7 +956,9 @@ else if (refresh) {
   }
   const registration = { ...previous, codexSearch: provider };
   let plans;
-  if (requested && requested !== previous.readerSearch) {
+  if (requested === 'codex' && !(project ? existsSync(launcher) : previous.codex))
+    throw Error('Codex login search requires the Codex client.');
+  if (requested && requested !== 'codex' && previous.codexSearch !== 'codex' && requested !== previous.readerSearch) {
     if (!isDeepStrictEqual(spec, entry(spec.env?.MOLI_BINARY, previous.readerSearch)))
       throw Error('Check the modified MCP registration in ' + portable);
     spec.env.MOLI_SEARCH_PROVIDER = requested;

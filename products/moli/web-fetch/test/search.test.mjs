@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, symlinkSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -114,4 +114,42 @@ test('OpenAI uses only the dedicated key and sends just the keyword search comma
   assert.doesNotMatch(ok.content[0].text,/turn0search0/);
   assert.equal(denied.isError,true);
   assert.match(denied.content[0].text,/OpenAI.*403/);
+});
+
+test('Codex login beta uses only the local ChatGPT account and never falls back', t => {
+  const home = mkdtempSync(join(tmpdir(),'login-'));
+  t.after(()=>rmSync(home,{recursive:true,force:true}));
+  const fake=join(home,'check.cjs');
+  writeFileSync(fake,`
+    global.fetch = async (url,opts) => {
+      const assert = require('node:assert/strict');
+      assert.equal(url,'https://chatgpt.com/backend-api/codex/alpha/search');
+      assert.equal(opts.redirect,'error');
+      assert.equal(opts.headers.Authorization,'Bearer test-token');
+      assert.equal(opts.headers['ChatGPT-Account-Id'],'workspace');
+      assert.deepEqual(JSON.parse(opts.body).commands,{search_query:[{q:'example'}]});
+      assert(!opts.body.includes('test-token'));
+      return new Response(JSON.stringify({output:'example.org'}),{status:+process.env.STATUS});
+    };
+  `);
+  const input = JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',
+    params:{name:'web',arguments:{action:'search',query:'example'}}})+'\n';
+  function call(status=200){
+    const child=spawnSync(process.execPath,['--require',fake,fileURLToPath(new URL('../server.mjs',import.meta.url)),'--tools','web'],
+      {input,encoding:'utf8',env:{HOME:home,PATH:'',MOLI_CODEX_HOME:home,MOLI_SEARCH_PROVIDER:'codex',
+        STATUS:String(status),MOLI_OPENAI_API_KEY:'other'}});
+    assert.doesNotMatch(child.stdout+child.stderr,/test-token|workspace/);
+    return JSON.parse(child.stdout).result.content[0].text;
+  }
+  assert.match(call(),/Codex login/);
+  const file=join(home,'auth.json');
+  writeFileSync(file,JSON.stringify({auth_mode:'chatgpt',tokens:{access_token:'test-token',account_id:'workspace'}}),{mode:0o600});
+  assert.match(call(),/example.org/);
+  assert.match(call(401),/401/);
+  assert.match(call(302),/302/);
+  chmodSync(file,0o644);
+  assert.match(call(),/private auth.json/);
+  rmSync(file);
+  symlinkSync(fake,file);
+  assert.match(call(),/private auth.json/);
 });

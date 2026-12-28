@@ -5,15 +5,17 @@
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { readdirSync, renameSync, existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, openSync, closeSync, fstatSync, readFileSync, readdirSync, renameSync, existsSync, realpathSync, appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MOLI = process.env.MOLI_BINARY || 'moli';
 const openai = process.env.MOLI_SEARCH_PROVIDER === 'openai';
-const externalSearch = openai || process.env.MOLI_SEARCH_PROVIDER === 'moli';
+const login = process.env.MOLI_SEARCH_PROVIDER === 'codex';
+const externalSearch = login || openai || process.env.MOLI_SEARCH_PROVIDER === 'moli';
 function searchInfo() {
+  if (login) return { label: 'Codex login search (beta)', hint: ' Search with the local Codex account only when needed.' };
   if (openai) return { label: 'OpenAI Web Search', hint: ' Search OpenAI by keyword only when needed.' };
   if (externalSearch) return { label: 'Moli Web Search', hint: ' Search DuckDuckGo by keyword only when needed.' };
   return { label: 'Web Search', hint: ' Keyword search is disabled.' };
@@ -25,6 +27,7 @@ const CHALLENGE = /making sure you.{0,3}re not a bot|正在确认你是不是机
 function run(command, args, timeoutMs) {
   return new Promise((resolve) => {
     const env = { ...process.env };
+    delete env.MOLI_CODEX_HOME;
     delete env.MOLI_OPENAI_API_KEY;
     delete env.OPENAI_API_KEY;
     const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -134,22 +137,43 @@ function results(markdown) {
 
 // Same standalone search request as the Codex search client. Never send
 // conversation history, page content or the host's ambient API key.
+function loginHeaders() {
+  let fd;
+  try {
+    fd = openSync(join(process.env.MOLI_CODEX_HOME, 'auth.json'),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.uid !== process.getuid() || (st.mode & 0o077) || st.size > 1048576)
+      throw Error();
+    const { auth_mode, tokens } = JSON.parse(readFileSync(fd, 'utf8'));
+    if (auth_mode !== 'chatgpt' || !tokens?.access_token || !tokens.account_id) throw Error();
+    return { Authorization: 'Bearer ' + tokens.access_token, 'ChatGPT-Account-Id': tokens.account_id };
+  } catch {
+    throw Error('Codex login search needs a private auth.json from a ChatGPT login. Check Codex login or switch to moli.');
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
 async function searchOpenAI(query) {
   const key = process.env.MOLI_OPENAI_API_KEY?.trim();
-  if (!key) throw Error('Set MOLI_OPENAI_API_KEY in the environment that starts Codex and restart it.');
+  if (!login && !key) throw Error('Set MOLI_OPENAI_API_KEY in the environment that starts Codex and restart it.');
+  const auth = login ? loginHeaders() : { Authorization: 'Bearer ' + key };
+  const endpoint = login ? 'https://chatgpt.com/backend-api/codex/alpha/search' : 'https://api.openai.com/v1/alpha/search';
   let response;
   try {
-    response = await fetch('https://api.openai.com/v1/alpha/search', {
+    response = await fetch(endpoint, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      headers: { ...auth, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        id: randomUUID(), model: 'gpt-6-luna', commands: { search_query: [{ q: query }] },
+        id: randomUUID(), model: login ? 'gpt-6.3-astra' : 'gpt-6-luna', commands: { search_query: [{ q: query }] },
         settings: { external_web_access: true }, max_output_tokens: 1800,
       }),
     });
   } catch {
     throw Error('Could not reach OpenAI search.');
   }
+  if (login && response.status === 401) throw Error('Codex login expired (HTTP 401). Sign in again in Codex.');
   if (!response.ok) throw Error('OpenAI search returned HTTP ' + response.status);
   const data = await response.json().catch(() => null);
   // Private citation handles do not resolve in an MCP session.
@@ -166,7 +190,7 @@ async function web(a) {
     if (!externalSearch) throw new Error('Search is not provided by this reader. Install with MOLI_SEARCH_PROVIDER=moli to enable search.');
     if (typeof a.query !== 'string' || !a.query.trim() || a.url || a.find || supplied(a.offset))
       throw new Error('Search requires a query only.');
-    if (openai) return searchOpenAI(a.query.trim());
+    if (openai || login) return searchOpenAI(a.query.trim());
     const url = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(a.query.trim());
     const r = await moliMarkdown(url, 'done', 15000);
     if (r.code !== 0) throw new Error(reason(r));

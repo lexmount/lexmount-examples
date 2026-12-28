@@ -2,6 +2,13 @@
 
 [Release guide · 发布指南](RELEASING.md)
 
+## 0.6.0 — 2026-12-28
+
+### [Moli Web Fetch](products/moli/web-fetch/)
+
+- Codex users can opt into keyword search with their existing ChatGPT login (beta). Moli remains the default. No additional binaries are needed.
+- Codex 用户可选择沿用本机 ChatGPT 登录进行关键词搜索（Beta）。默认仍由 Moli 搜索，无需下载额外程序。
+
 ## 0.5.0 — 2026-12-28
 
 ### [Moli Web Fetch](products/moli/web-fetch/)
