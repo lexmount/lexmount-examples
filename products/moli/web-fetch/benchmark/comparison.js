@@ -80,11 +80,7 @@ function row(label, pair, f) {
     arrow +
     "<b>" +
     pct(b.rate) +
-    '</b><div class="meter" aria-hidden="true"><i style="--w:' +
-    pct(a.rate) +
-    '"></i><i style="--w:' +
-    pct(b.rate) +
-    '"></i></div><small>' +
+    '</b><small>' +
     a.passed +
     " → " +
     b.passed +

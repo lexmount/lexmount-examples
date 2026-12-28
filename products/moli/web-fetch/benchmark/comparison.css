@@ -214,28 +214,6 @@ tr:last-child td {
 .score b {
   font-weight: 650;
 }
-.meter {
-  display: grid;
-  gap: 3px;
-  margin: 6px 0;
-  max-width: 245px;
-}
-.meter i {
-  height: 5px;
-  border-radius: 2px;
-  background: #d5dfeb;
-}
-.meter i:after {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  width: var(--w);
-  content: "";
-  background: #798fa9;
-}
-.meter i + i:after {
-  background: #2867c6;
-}
 .good,
 .up {
   color: var(--green);
@@ -528,9 +506,6 @@ main {
     display: block;
     color: var(--muted);
     font-size: 12px;
-  }
-  .score .meter {
-    max-width: none;
   }
   .score b {
     font-weight: 600;

@@ -41,7 +41,7 @@ esac`, {mode:0o755});
 });
 
 test('retired and unknown search providers never send a query', () => {
-  for (const provider of ['native', 'openai', 'unexpected']) {
+  for (const provider of ['native', 'unexpected']) {
     const args = { action:'search', query:'example' };
     const input = JSON.stringify({jsonrpc:'2.0', id:1, method:'tools/call', params:{name:'web',arguments:args}})+'\n';
     const child = spawnSync(process.execPath,[fileURLToPath(new URL('../server.mjs',import.meta.url)), '--tools','web'],
@@ -77,4 +77,41 @@ test('a search challenge is reported without falling back to a host or a second 
   const {result:reply}=JSON.parse(result.stdout);
   assert.equal(reply.isError,true);
   assert.match(reply.content[0].text,/DuckDuckGo.*verification/);
+});
+
+test('OpenAI uses only the dedicated key and sends just the keyword search command', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'official-'));
+  t.after(() => rmSync(dir, {recursive:true,force:true}));
+  const fake = join(dir,'check.cjs');
+  writeFileSync(fake, `
+    const assert = require('node:assert/strict');
+    global.fetch = async (url,opts) => {
+      assert.equal(url,'https://api.openai.com/v1/alpha/search');
+      assert.equal(opts.redirect,'error');
+      assert.equal(opts.headers.Authorization,'Bearer test-project');
+      const body = JSON.parse(opts.body);
+      const q = body.commands.search_query[0].q;
+      assert.deepEqual(body.commands,{search_query:[{q}]});
+      assert.ok(!body.input && !body.messages);
+      if (q === 'denied') return new Response('test-project', {status:403});
+      return Response.json({output: 'Kubernetes (https://kubernetes.io/)\\n\\uE200cite\\uE202turn0search0\\uE201'});
+    };
+  `);
+  const input = ['docs','denied'].map((query,id)=>JSON.stringify({id,method:'tools/call',params:{
+    name:'web',arguments:{action:'search',query}
+  }})).join('\n')+'\n';
+  function call(vars) {
+    const r = spawnSync(process.execPath,['--require',fake,fileURLToPath(new URL('../server.mjs',import.meta.url)), '--tools','web'],
+      {input,encoding:'utf8',env:{MOLI_SEARCH_PROVIDER:'openai',PATH:'',OPENAI_API_KEY:'other',...vars}});
+    assert.equal(r.status,0,r.stderr);
+    assert.doesNotMatch(r.stdout+r.stderr,/test-project|Bearer /);
+    return r.stdout.trim().split('\n').map(JSON.parse).sort((a,b)=>a.id-b.id).map(r=>r.result);
+  }
+  assert.match(call({})[0].content[0].text,/MOLI_OPENAI_API_KEY/);
+  const [ok,denied]=call({MOLI_OPENAI_API_KEY:'test-project'});
+  assert.equal(ok.isError,false,ok.content[0].text);
+  assert.match(ok.content[0].text,/https:\/\/kubernetes.io/);
+  assert.doesNotMatch(ok.content[0].text,/turn0search0/);
+  assert.equal(denied.isError,true);
+  assert.match(denied.content[0].text,/OpenAI.*403/);
 });
