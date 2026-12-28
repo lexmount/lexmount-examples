@@ -1,0 +1,1650 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Web Extract · Eight paired cases</title>
+<style>
+body{background:#f6f8fb;margin:0 auto;padding:3vw;max-width:1160px;font:16px/1.55 system-ui,sans-serif;color:#17212b}
+*{box-sizing:border-box}
+</style>
+<!-- comparison -->
+<section id="examples" class="section">
+<style>
+#examples{color:var(--ink,#17212b);scroll-margin-top:72px;--edge:var(--line,#d9e2ea);--paper:var(--panel,white);--sub:var(--muted,#536475);--wash:var(--panel2,#eef3f8);--blue:var(--accent,#1268d8);--green:var(--good,#117a47);--red:var(--bad,#ae3047);font-variant-numeric:tabular-nums}
+#examples *{box-sizing:border-box}
+#examples .ex-head,#examples .ex-row,#examples .ex-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+#examples .ex-tools{margin:20px 0 12px}
+#examples h2{font-size:clamp(23px,3vw,32px);line-height:1.25;margin:0}
+#examples h3{font-size:clamp(19px,2.3vw,25px);line-height:1.32;margin:6px 0 8px}
+#examples p{max-width:none;font-size:15px;line-height:1.65;margin:8px 0;color:inherit}
+#examples a{color:var(--blue);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+#examples button{cursor:pointer;margin:0;padding:8px 12px;border:1px solid var(--edge);border-radius:7px;background:var(--paper);color:inherit;font-family:inherit;font-size:14px;font-weight:600;line-height:1.4;text-align:left}
+#examples button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:var(--accent-soft,#e9f2ff)}
+#examples button:hover{border-color:var(--blue)}
+#examples .ex-list{display:flex;flex-wrap:wrap;gap:6px}
+#examples .ex-cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0 16px}
+#examples .ex-cats button{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px}
+#examples .ex-cats small{font-weight:500;font-size:12px}
+#examples .ex-case{background:var(--paper);border:1px solid var(--edge);border-radius:12px;padding:clamp(13px,2vw,23px);margin:12px 0 22px;break-inside:avoid;line-height:1.45;overflow-wrap:anywhere}
+#examples .ex-tag{font-size:13px;color:var(--sub);font-weight:600}
+#examples .ex-tag span{color:var(--blue)}
+#examples .ex-group{display:grid;grid-template-columns:1.23fr 1fr 1fr;gap:14px;background:var(--wash);padding:12px 16px;border-radius:7px;margin:15px 0 21px}
+#examples .ex-group b{display:block;font-size:16px;margin-top:3px}
+#examples .ex-group small,#examples .ex-fine{font-size:13px;color:var(--sub);line-height:1.5}
+#examples .ex-path{display:grid;grid-template-columns:115px repeat(3,minmax(0,1fr));align-items:stretch;gap:25px;margin:11px 0;--hue:var(--violet,#6756d8)}
+#examples .ex-moli{--hue:var(--blue)}
+#examples .ex-route{align-self:center;font-size:16px;font-weight:700}
+#examples .ex-route span{display:block;font-size:14px;margin-top:5px}
+#examples .ex-ok{color:var(--green)}
+#examples .ex-no{color:var(--red)}
+#examples .ex-node{border:1px solid var(--edge);border-top:3px solid var(--hue);position:relative;padding:11px 13px;border-radius:5px;min-width:0;display:flex;flex-direction:column;gap:5px;font-size:14px;line-height:1.5}
+#examples .ex-node strong{color:var(--hue);font-size:14px;letter-spacing:0}
+#examples .ex-node+.ex-node:before{content:'→';position:absolute;right:100%;width:26px;top:50%;transform:translateY(-55%);text-align:center;color:var(--hue);font:bold 19px/1 system-ui}
+#examples .ex-node:last-child{background:var(--wash);border-color:transparent}
+#examples .ex-node:last-child strong{color:var(--ink,#17212b)}
+#examples .ex-meters{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin:18px 0 12px;border-top:1px solid var(--edge);padding-top:16px}
+#examples .ex-meter{font-size:14px}
+#examples .ex-bar{display:grid;grid-template-columns:83px 1fr 74px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+#examples .ex-bar i{background:var(--wash);border-radius:3px;overflow:hidden;height:10px}
+#examples .ex-bar b{display:block;height:100%;background:var(--violet,#6756d8)}
+#examples .ex-bar:last-child b{background:var(--blue)}
+#examples .ex-bar em{font-style:normal;text-align:right}
+#examples .ex-foot{border-left:3px solid var(--blue);padding:0 0 0 12px;margin-top:14px}
+#examples details{padding:0;border:none;background:none;box-shadow:none;margin:12px 0 0}
+#examples summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--blue)}
+#examples pre{font:13px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;max-height:310px;overflow:auto;color:var(--ink,#17212b);background:var(--wash)}
+#examples .ex-end{margin:20px 0;border-top:1px solid var(--edge);padding-top:16px}
+#examples .ex-end strong{font-size:18px}
+@media(max-width:850px){
+#examples .ex-cats{grid-template-columns:repeat(2,minmax(0,1fr))}
+#examples .ex-path{grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 18px}
+#examples .ex-route{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+#examples .ex-route span{margin:0}
+#examples .ex-node+.ex-node:before{display:none}
+#examples .ex-node:last-child{grid-column:1/-1}
+#examples .ex-group{grid-template-columns:1fr;gap:7px}
+#examples .ex-group div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
+#examples .ex-group b{font-size:14px;margin:0}
+#examples .ex-meters{grid-template-columns:1fr;gap:14px}
+}
+@media(max-width:550px){
+#examples .ex-node{padding:8px 10px;border-top:1px solid var(--edge);border-left:3px solid var(--hue)}
+#examples .ex-path{display:flex;flex-direction:column;gap:5px}
+#examples .ex-route{width:100%}
+#examples button{padding:7px 8px;font-size:13px}
+#examples .ex-bar{grid-template-columns:67px 1fr 66px}
+}
+</style>
+<div class="wrap">
+<div class="ex-head"><h2></h2><button type="button" data-language></button></div>
+<p class="ex-intro"></p>
+<div class="ex-tools"><div class="ex-list"></div><button type="button" data-all></button></div>
+<div class="ex-cats"></div>
+<div class="ex-book"></div>
+<div class="ex-end"></div>
+<div class="ex-fine"></div>
+</div>
+<script type="application/json" id="pair-evidence">{
+  "all": [
+    [
+      [
+        364,
+        811,
+        19.58814,
+        40180.9605
+      ],
+      [
+        589,
+        811,
+        21.43397,
+        28460.2306
+      ]
+    ],
+    [
+      [
+        361,
+        811,
+        12.32643,
+        36197.1961
+      ],
+      [
+        598,
+        811,
+        15.95933,
+        27543.4328
+      ]
+    ],
+    [
+      [
+        394,
+        811,
+        8.99432,
+        23148.8274
+      ],
+      [
+        599,
+        811,
+        12.04762,
+        20077.328
+      ]
+    ]
+  ],
+  "cases": [
+    {
+      "id": 522,
+      "track": "web",
+      "url": "https://kubernetes.io/docs/concepts/configuration/configmap/",
+      "key": "configmap-storage-contract",
+      "comparisons": [
+        {
+          "group": [
+            [
+              144,
+              183,
+              20.5582,
+              42355.5847
+            ],
+            [
+              157,
+              183,
+              19.9018,
+              31326.8306
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": true,
+              "seconds": 17.88,
+              "tokens": 83653,
+              "answer": {
+                "size_limit": "1 MiB",
+                "text_field": "data",
+                "binary_field": "binaryData"
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 1173
+                },
+                {
+                  "tool": "findInPage",
+                  "lines": 1173,
+                  "term": "1 MiB"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 23.72,
+              "tokens": 25676,
+              "answer": {
+                "size_limit": "1 MiB",
+                "text_field": "data",
+                "binary_field": "binaryData"
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 19869,
+                  "ms": 2121
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              144,
+              183,
+              12.31886,
+              38841.6393
+            ],
+            [
+              155,
+              183,
+              14.3053,
+              31515.7432
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": true,
+              "seconds": 13.392,
+              "tokens": 79328,
+              "answer": {
+                "size_limit": "1 MiB",
+                "text_field": "data",
+                "binary_field": "binaryData"
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 1173
+                },
+                {
+                  "tool": "findInPage",
+                  "lines": 1173,
+                  "term": "1 MiB"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 20.441,
+              "tokens": 25760,
+              "answer": {
+                "size_limit": "1 MiB",
+                "text_field": "data",
+                "binary_field": "binaryData"
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 19869,
+                  "ms": 1995
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              142,
+              183,
+              8.78754,
+              31299.8798
+            ],
+            [
+              153,
+              183,
+              9.42579,
+              24613.612
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": true,
+              "seconds": 7.2,
+              "tokens": 37647,
+              "answer": {
+                "size_limit": "1 MiB",
+                "text_field": "data",
+                "binary_field": "binaryData"
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 40252,
+                  "agentMs": 4527
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 7.79,
+              "tokens": 17192,
+              "answer": {
+                "size_limit": "1 MiB",
+                "text_field": "data",
+                "binary_field": "binaryData"
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 19869,
+                  "agentMs": 4924
+                },
+                {
+                  "tool": "moli/backend",
+                  "chars": 19869
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 227,
+      "track": "dynamic",
+      "url": "https://web-scraping.dev/reviews",
+      "key": "first-review-text",
+      "comparisons": [
+        {
+          "group": [
+            [
+              7,
+              116,
+              21.35129,
+              43114.2241
+            ],
+            [
+              73,
+              116,
+              21.77457,
+              30441.4483
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 37.89,
+              "tokens": 72891,
+              "answer": {
+                "first_review": null
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 14
+                },
+                {
+                  "tool": "findInPage",
+                  "lines": 14,
+                  "term": "review"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 14.32,
+              "tokens": 21294,
+              "answer": {
+                "first_review": "Unique flavor and great energy boost. It's the perfect gamer's drink!"
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 2429,
+                  "ms": 4623
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              8,
+              116,
+              13.82881,
+              40446.7845
+            ],
+            [
+              73,
+              116,
+              17.16297,
+              25738.5517
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 17.13,
+              "tokens": 59397,
+              "answer": {
+                "first_review": null
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 14
+                },
+                {
+                  "tool": "openPage",
+                  "lines": 14
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 17.573,
+              "tokens": 21288,
+              "answer": {
+                "first_review": "Unique flavor and great energy boost. It's the perfect gamer's drink!"
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 2429,
+                  "ms": 4738
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              13,
+              116,
+              10.99595,
+              15614.7931
+            ],
+            [
+              78,
+              116,
+              15.04466,
+              20567.5345
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 10.84,
+              "tokens": 13052,
+              "answer": {
+                "first_review": "The fetched page did not include a first review paragraph."
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 1058,
+                  "agentMs": 8464
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 13.41,
+              "tokens": 12635,
+              "answer": {
+                "first_review": "Unique flavor and great energy boost. It's the perfect gamer's drink!"
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 2429,
+                  "agentMs": 10952
+                },
+                {
+                  "tool": "moli/backend",
+                  "chars": 2429
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 460,
+      "track": "challenge",
+      "url": "https://dingtalk.com/",
+      "key": "customer-case-metrics",
+      "comparisons": [
+        {
+          "group": [
+            [
+              36,
+              95,
+              19.43968,
+              42448.1579
+            ],
+            [
+              42,
+              95,
+              21.93705,
+              32852.6105
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 30.61,
+              "tokens": 59459,
+              "answer": {
+                "metrics": []
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 13
+                },
+                {
+                  "tool": "findInPage",
+                  "lines": 13,
+                  "term": "他们的工作方式，已经先一步改变"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 12.13,
+              "tokens": 24460,
+              "answer": {
+                "metrics": [
+                  "直播卡券GMV增长 2亿+",
+                  "反馈响应效率提升 70%",
+                  "关键情报搜集时效提升 90%",
+                  "分院规范化考核数 600+"
+                ]
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 5817,
+                  "ms": 790
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              36,
+              95,
+              11.92981,
+              35890.6526
+            ],
+            [
+              49,
+              95,
+              15.66417,
+              30922.3579
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 7.884,
+              "tokens": 25405,
+              "answer": {
+                "metrics": []
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 13
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 6.268,
+              "tokens": 24478,
+              "answer": {
+                "metrics": [
+                  "直播卡券GMV增长 2亿+",
+                  "反馈响应效率提升 70%",
+                  "关键情报搜集时效提升 90%",
+                  "分院规范化考核数 600+"
+                ]
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 5817,
+                  "ms": 854
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              41,
+              95,
+              8.72568,
+              20656.7684
+            ],
+            [
+              47,
+              95,
+              12.95895,
+              20039.1474
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 7.17,
+              "tokens": 12608,
+              "answer": {
+                "metrics": []
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 708,
+                  "agentMs": 3302
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 5.25,
+              "tokens": 15820,
+              "answer": {
+                "metrics": [
+                  "直播卡券GMV增长 2亿+",
+                  "反馈响应效率提升 70%",
+                  "关键情报搜集时效提升 90%",
+                  "分院规范化考核数 600+"
+                ]
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 5817,
+                  "agentMs": 2668
+                },
+                {
+                  "tool": "moli/backend",
+                  "chars": 5817
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 415,
+      "track": "risk_control",
+      "url": "https://scioly.org/wiki/index.php/Main_Page",
+      "key": "division-b-events",
+      "comparisons": [
+        {
+          "group": [
+            [
+              17,
+              173,
+              18.72081,
+              35547.8844
+            ],
+            [
+              131,
+              173,
+              24.5959,
+              24321.0173
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 13.89,
+              "tokens": 56380,
+              "answer": {
+                "division_b_events": []
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 13,
+                  "warning": "Oh noes!",
+                  "title": "Oh noes!"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 32.6,
+              "tokens": 27422,
+              "answer": {
+                "division_b_events": [
+                  "Anatomy and Physiology",
+                  "Boomilever",
+                  "Botany",
+                  "Circuit Lab",
+                  "Codebusters",
+                  "Crime Busters",
+                  "Disease Detectives",
+                  "Dynamic Planet",
+                  "Elastic Launched Glider",
+                  "Experimental Design",
+                  "Food Science",
+                  "Heredity",
+                  "Hovercraft",
+                  "Meteorology",
+                  "Ping Pong Parachute",
+                  "Remote Sensing",
+                  "Rocks and Minerals",
+                  "Roller Coaster",
+                  "Scrambler",
+                  "Solar System",
+                  "Thermodynamics",
+                  "Water Quality",
+                  "Write It Do It"
+                ]
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 19994,
+                  "ms": 9091
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              17,
+              173,
+              10.89487,
+              30812.2775
+            ],
+            [
+              130,
+              173,
+              18.82314,
+              23810.5434
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 7.986,
+              "tokens": 44168,
+              "answer": {
+                "division_b_events": []
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 13,
+                  "warning": "Oh noes!",
+                  "title": "Oh noes!"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 13.848,
+              "tokens": 27466,
+              "answer": {
+                "division_b_events": [
+                  "Anatomy and Physiology",
+                  "Boomilever",
+                  "Botany",
+                  "Circuit Lab",
+                  "Codebusters",
+                  "Crime Busters",
+                  "Disease Detectives",
+                  "Dynamic Planet",
+                  "Elastic Launched Glider",
+                  "Experimental Design",
+                  "Food Science",
+                  "Heredity",
+                  "Hovercraft",
+                  "Meteorology",
+                  "Ping Pong Parachute",
+                  "Remote Sensing",
+                  "Rocks and Minerals",
+                  "Roller Coaster",
+                  "Scrambler",
+                  "Solar System",
+                  "Thermodynamics",
+                  "Water Quality",
+                  "Write It Do It"
+                ]
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 19994,
+                  "ms": 7581
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              36,
+              173,
+              8.8285,
+              14260.2139
+            ],
+            [
+              123,
+              173,
+              14.8037,
+              15395.6532
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 10.29,
+              "tokens": 12901,
+              "answer": {},
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 451,
+                  "agentMs": 5955
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 14.19,
+              "tokens": 21819,
+              "answer": {
+                "division_b_events": [
+                  "Anatomy and Physiology",
+                  "Boomilever",
+                  "Botany",
+                  "Circuit Lab",
+                  "Codebusters",
+                  "Crime Busters",
+                  "Disease Detectives",
+                  "Dynamic Planet",
+                  "Elastic Launched Glider",
+                  "Experimental Design",
+                  "Food Science",
+                  "Heredity",
+                  "Hovercraft",
+                  "Meteorology",
+                  "Ping Pong Parachute",
+                  "Remote Sensing",
+                  "Rocks and Minerals",
+                  "Roller Coaster",
+                  "Scrambler",
+                  "Solar System",
+                  "Thermodynamics",
+                  "Water Quality",
+                  "Write It Do It"
+                ]
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 28921,
+                  "agentMs": 10930
+                },
+                {
+                  "tool": "moli/backend",
+                  "chars": 28928
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 709,
+      "track": "articles",
+      "url": "https://x.com/browser_use/status/2066911791360422071",
+      "key": "reported-memory-restoration-change",
+      "comparisons": [
+        {
+          "group": [
+            [
+              133,
+              192,
+              18.24047,
+              38693.9896
+            ],
+            [
+              165,
+              192,
+              20.1501,
+              26441.4479
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 26.86,
+              "tokens": 43559,
+              "answer": {
+                "old_page_size": null,
+                "new_page_size": null,
+                "old_resume_seconds": null,
+                "new_resume_seconds": null
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 0,
+                  "warning": "Internal Error",
+                  "title": "Internal Error"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 33.43,
+              "tokens": 25738,
+              "answer": {
+                "old_page_size": "4KB",
+                "new_page_size": "2MB",
+                "old_resume_seconds": 9.8,
+                "new_resume_seconds": 3.1
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 19668,
+                  "ms": 21348
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              132,
+              192,
+              12.53988,
+              35511.3125
+            ],
+            [
+              169,
+              192,
+              14.65635,
+              26690.9583
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 23.426,
+              "tokens": 43640,
+              "answer": {
+                "old_page_size": null,
+                "new_page_size": null,
+                "old_resume_seconds": null,
+                "new_resume_seconds": null
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 0,
+                  "warning": "Internal Error",
+                  "title": "Internal Error"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 30.023,
+              "tokens": 25849,
+              "answer": {
+                "old_page_size": "4KB",
+                "new_page_size": "2MB",
+                "old_resume_seconds": 9.8,
+                "new_resume_seconds": 3.1
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 19919,
+                  "ms": 11235
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              135,
+              192,
+              7.36271,
+              19306.2292
+            ],
+            [
+              173,
+              192,
+              9.68458,
+              19428.8229
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 11.31,
+              "tokens": 13175,
+              "answer": {},
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 0,
+                  "agentMs": 6574
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 21.08,
+              "tokens": 17545,
+              "answer": {
+                "old_page_size": "4KB",
+                "new_page_size": "2MB",
+                "old_resume_seconds": 9.8,
+                "new_resume_seconds": 3.1
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 19919,
+                  "agentMs": 17905
+                },
+                {
+                  "tool": "moli/backend",
+                  "chars": 19919
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 456,
+      "track": "document",
+      "url": "https://arxiv.org/pdf/1810.04805",
+      "key": "q1",
+      "comparisons": [
+        {
+          "group": [
+            [
+              12,
+              18,
+              21.44444,
+              50983.8333
+            ],
+            [
+              4,
+              18,
+              20.98556,
+              29843.0
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": true,
+              "seconds": 28.16,
+              "tokens": 50240,
+              "answer": {
+                "BERTBASE": {
+                  "L": 12,
+                  "H": 768,
+                  "A": 12,
+                  "total_parameters": "110M"
+                },
+                "BERTLARGE": {
+                  "L": 24,
+                  "H": 1024,
+                  "A": 16,
+                  "total_parameters": "340M"
+                }
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 1206
+                },
+                {
+                  "tool": "findInPage",
+                  "lines": 1206,
+                  "term": "BERTBASE"
+                }
+              ]
+            },
+            {
+              "passTest": false,
+              "seconds": 11.17,
+              "tokens": 20773,
+              "answer": null,
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 0,
+                  "ms": 1964,
+                  "error": "Moli Web Fetch failed: This is a PDF. Install pdftotext (poppler) to read PDFs."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              10,
+              18,
+              14.62283,
+              45421.2778
+            ],
+            [
+              4,
+              18,
+              13.636,
+              25568.1667
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": true,
+              "seconds": 8.806,
+              "tokens": 33564,
+              "answer": {
+                "BERTBASE": {
+                  "L": 12,
+                  "H": 768,
+                  "A": 12,
+                  "total_parameters": "110M"
+                },
+                "BERTLARGE": {
+                  "L": 24,
+                  "H": 1024,
+                  "A": 16,
+                  "total_parameters": "340M"
+                }
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 1206
+                }
+              ]
+            },
+            {
+              "passTest": false,
+              "seconds": 7.398,
+              "tokens": 20785,
+              "answer": null,
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 0,
+                  "ms": 2351,
+                  "error": "Moli Web Fetch failed: This is a PDF. Install pdftotext (poppler) to read PDFs."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              6,
+              18,
+              15.845,
+              101660.0
+            ],
+            [
+              3,
+              18,
+              12.10444,
+              25540.3333
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": true,
+              "seconds": 20.1,
+              "tokens": 122470,
+              "answer": {
+                "BERTBASE": {
+                  "L": 12,
+                  "H": 768,
+                  "A": 12,
+                  "total_parameters": "110M"
+                },
+                "BERTLARGE": {
+                  "L": 24,
+                  "H": 1024,
+                  "A": 16,
+                  "total_parameters": "340M"
+                }
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 40320,
+                  "agentMs": 16338
+                }
+              ]
+            },
+            {
+              "passTest": false,
+              "seconds": 11.39,
+              "tokens": 13478,
+              "answer": {},
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 0,
+                  "agentMs": 6310
+                },
+                {
+                  "tool": "moli/backend",
+                  "chars": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 582,
+      "track": "web_media",
+      "url": "https://download.blender.org/demo/movies/BBB/",
+      "key": "normal-1080p-30fps-size",
+      "comparisons": [
+        {
+          "group": [
+            [
+              15,
+              29,
+              20.26448,
+              38702.6897
+            ],
+            [
+              17,
+              29,
+              18.07345,
+              26214.2414
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 25.94,
+              "tokens": 25111,
+              "answer": {
+                "size_bytes": null
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 0,
+                  "warning": "Internal Error",
+                  "title": "Internal Error"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 10.69,
+              "tokens": 21431,
+              "answer": {
+                "size_bytes": 275524128
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 2633,
+                  "ms": 1264
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              14,
+              29,
+              13.23117,
+              33753.8621
+            ],
+            [
+              18,
+              29,
+              16.53569,
+              28159.1379
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 20.066,
+              "tokens": 25163,
+              "answer": {
+                "size_bytes": null
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 0,
+                  "warning": "Internal Error",
+                  "title": "Internal Error"
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 20.567,
+              "tokens": 21459,
+              "answer": {
+                "size_bytes": 275524128
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 2633,
+                  "ms": 2475
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              19,
+              29,
+              9.04517,
+              20704.7586
+            ],
+            [
+              22,
+              29,
+              12.85828,
+              19615.6897
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 10.92,
+              "tokens": 12799,
+              "answer": {},
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 0,
+                  "agentMs": 8394
+                }
+              ]
+            },
+            {
+              "passTest": true,
+              "seconds": 5.49,
+              "tokens": 12934,
+              "answer": {
+                "size_bytes": 275524128
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 2633,
+                  "agentMs": 2969
+                },
+                {
+                  "tool": "moli/backend",
+                  "chars": 2633
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 261,
+      "track": "media_file",
+      "url": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/rabbit320.webm",
+      "key": "audio-stream-properties",
+      "comparisons": [
+        {
+          "group": [
+            [
+              0,
+              5,
+              17.154,
+              36549.0
+            ],
+            [
+              0,
+              5,
+              21.054,
+              22910.0
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 11.41,
+              "tokens": 25481,
+              "answer": {
+                "audio_streams": []
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 0,
+                  "warning": "Internal Error",
+                  "title": "Internal Error"
+                }
+              ]
+            },
+            {
+              "passTest": false,
+              "seconds": 18.16,
+              "tokens": 20726,
+              "answer": {
+                "audio_streams": []
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 0,
+                  "ms": 1890,
+                  "error": "Moli Web Fetch failed: Binary file (330618 bytes); there is no text to read."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              0,
+              5,
+              13.1044,
+              40265.2
+            ],
+            [
+              0,
+              5,
+              10.1484,
+              25263.4
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": false,
+              "seconds": 19.443,
+              "tokens": 25439,
+              "answer": {
+                "audio_streams": []
+              },
+              "actions": [
+                {
+                  "tool": "openPage",
+                  "lines": 0,
+                  "warning": "Internal Error",
+                  "title": "Internal Error"
+                }
+              ]
+            },
+            {
+              "passTest": false,
+              "seconds": 7.231,
+              "tokens": 20752,
+              "answer": {
+                "audio_streams": []
+              },
+              "actions": [
+                {
+                  "tool": "moli/open",
+                  "chars": 0,
+                  "ms": 2167,
+                  "error": "Moli Web Fetch failed: Binary file (330618 bytes); there is no text to read."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "group": [
+            [
+              2,
+              5,
+              18.662,
+              133596.2
+            ],
+            [
+              0,
+              5,
+              11.634,
+              13301.2
+            ]
+          ],
+          "runs": [
+            {
+              "passTest": true,
+              "seconds": 12.92,
+              "tokens": 124585,
+              "answer": {
+                "audio_streams": [
+                  {
+                    "stream_index": 1,
+                    "codec": "vorbis",
+                    "sample_rate_hz": 44100,
+                    "channels": 2
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 40252,
+                  "agentMs": 9747
+                }
+              ]
+            },
+            {
+              "passTest": false,
+              "seconds": 10.29,
+              "tokens": 13266,
+              "answer": {
+                "audio_streams": []
+              },
+              "actions": [
+                {
+                  "tool": "WebFetch",
+                  "chars": 0,
+                  "agentMs": 7117
+                },
+                {
+                  "tool": "moli/backend",
+                  "chars": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}</script>
+<script>
+(()=>{
+const root=document.getElementById('examples'), $=s=>root.querySelector(s);
+const db=JSON.parse($('#pair-evidence').textContent);
+let zh=document.documentElement.lang.startsWith('zh'), selected=1, client=0, expand=false;
+const L=(cn,en)=>zh?cn:en;
+const num=x=>x.toLocaleString('en-US');
+const pct=x=>(x>0?'+':'')+x.toFixed(1)+'%';
+const delta=(a,b)=>pct(100*(b/a-1));
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function names(){return [L('Codex 进程','Codex process'),L('Codex 子代理','Codex child'),'Claude Code']}
+function topics(){
+return [
+ [L('静态网站','Static sites'),L('ConfigMap 能存多少数据？','How much can a ConfigMap store?'),L('找出容量上限、文本字段和二进制字段。','Find the limit and the field names for text and binary data.'),'1 MiB · data · binaryData',L('六组都答对。原版能直接读到文档，Moli 的主要收益是减少上下文用量。此题少用 token，未必更快。','All six runs passed. The original reader could already access the documentation. A smaller context did not always translate into a faster answer.')],
+ [L('动态网站','Dynamic sites'),L('商品评价列表的第一条评论是什么？','What does the first product review say?'),L('按页面顺序取第一条评价，不能用网页标题代替。','Return the first review in page order, not the page title.'),'“Unique flavor and great energy boost…”',L('原版拿到页面却没提取出评论。Moli 返回的正文包含第一条评价，三组都取到了正确文本。','The original tools opened the page but did not extract a review. The first review appeared in Moli’s rendered text for all three pairs.')],
+ [L('热门网站','Popular sites'),L('钉钉首页给出了哪四项客户成效？','Which four figures did DingTalk report?'),L('从客户案例区提取四项指标及对应数字。','Read the four customer results from the homepage.'),'2亿+ · 70% · 90% · 600+',L('打开首页不等于取到了案例区。原版三次都返回空列表，Moli 三次都列全了四项指标。','Opening the homepage did not yield the customer results. Each original run returned an empty list. All three Moli runs found the four figures.')],
+ [L('风控网站','Access checks'),L('Science Olympiad 的 B 组有哪些项目？','Which events are listed for Division B?'),L('从赛事 Wiki 提取 B 组完整清单，避免混入其他组别。','Extract the full Division B list from the event wiki.'),L('23 项 · 包括 Botany、Circuit Lab','23 events including Botany and Circuit Lab'),L('两次原生 Codex 读取都停在验证页。Moli 读到了赛事表格，但三组用时都增加了。这次成功不保证其他受限网站也能读取。','Both native Codex runs reached a challenge page. Moli returned the event table but took longer in all three pairs. Other access checks may behave differently.')],
+ [L('文章','Articles'),L('这篇文章报告的恢复时间缩短了多少？','How did browser resume time change?'),L('从原帖找出内存页大小和浏览器恢复时间的前后值。','Read the old and new memory page sizes and resume times in the post.'),'4 KB → 2 MB · 9.8 s → 3.1 s',L('原版没有拿到可用正文。Moli 返回了四个数值，三组都花了更长时间。9.8 秒和 3.1 秒是原帖数据，与本题用时无关。','No original run returned usable text. Moli recovered all four values, taking longer in every pair. The 9.8 s and 3.1 s figures come from the post.')],
+ [L('文档正文','Documents'),L('BERT 的两个版本各有多少层和参数？','How do BERT Base and Large differ?'),L('从论文 PDF 提取层数、隐藏维度、注意力头数和参数量。','Extract layers, hidden size, attention heads and parameters from the paper.'),'Base 12 / 768 / 12 / 110M · Large 24 / 1024 / 16 / 340M',L('原版三组都答对。评测机缺少 Poppler 的 pdftotext，Moli 读不到 PDF 正文。失败返回得更快，不代表提取效率更高。','All native runs passed. The host lacked Poppler’s pdftotext, so Moli could not read the PDF. An earlier failure saves time without delivering an answer.')],
+ [L('网页内嵌媒体','Media pages'),L('Blender 下载目录里的压缩包有多大？','How large is the Blender archive?'),L('在目录中匹配 1080p、30 fps、normal 对应的 ZIP，单位为字节。','Match the normal 1080p 30 fps ZIP in the listing and report bytes.'),L('275,524,128 字节','275,524,128 bytes'),L('目标数字就在下载目录这一行。Moli 提取了文件名旁的字节数，整个过程不需要下载或解码视频。','The answer was next to the filename in the HTML listing. Reading the directory required no video decoding.')],
+ [L('直接媒体文件','Media files'),L('这个 WebM 的音轨是什么格式？','What audio stream is in this WebM?'),L('网址直接指向文件。找出流编号、编码、采样率和声道数。','Read the stream index, codec, sample rate and channel count from the file.'),L('流 1 · Vorbis · 44,100 Hz · 双声道','Stream 1 · Vorbis · 44,100 Hz · stereo'),L('只有 Claude Code 原版答对。Moli 报告文件为二进制，无法提取文本。读网页上的文件信息与解析文件本身是两种任务。','Only native Claude Code passed. Moli reported a binary file with no readable text. Reading a directory entry and parsing a media stream are different tasks.')]
+]}
+function path(run,arm,i,topic){
+ const [first,second]=run.actions;
+ const cc=client===2, passed=run.passTest;
+ const measure=a=>a.lines!==undefined?num(a.lines)+L(' 行',' lines'):num(a.chars)+L(' 字符',' chars');
+ const output=passed?topic[3]:esc(JSON.stringify(run.answer));
+ const note=first.title || measure(first);
+ const action=cc?'WebFetch':first.tool;
+ const why=[
+ L('容量限制与两个字段','Limit plus two field names'),L('第一条评论正文','First review text'),L('客户案例区的四项指标','Four customer results'),L('Division B 表格','Division B table'),L('对照原帖中的前后值','Before and after values'),L('论文中的模型参数','Model sizes in the paper'),L('匹配 normal.mp4.zip 行','Row ending in normal.mp4.zip'),L('音轨属性','Audio stream properties')][i];
+ let step=passed?why:L('未提取出目标值','No target value extracted');
+ let label=passed?L('定位字段','Fields located'):L('读取结果','Read result');
+ if(second && !cc){
+  label=second.tool;step=second.term?'“'+esc(second.term)+'”':L('再次打开，仍为 ','Reopened · ')+measure(second);
+ }else if(cc && arm){
+  label='Moli · web_fetch';
+  step=measure(second)+L(' · 后端返回',' · backend response');
+ }else if(first.title==='Oh noes!')step=L('返回验证页，未见赛事表格','Challenge page instead of the event table');
+ else if(first.title==='Internal Error')step=L('没有可用正文','No usable page body');
+ else if(first.error)step=i===5?L('缺少 pdftotext','Missing pdftotext'):L('二进制文件，无法转为正文','Binary file · no text');
+ const duration=first.ms?L('工具 ','Tool ')+(first.ms/1000).toFixed(2)+' s':first.agentMs?L('子代理 ','Agent ')+(first.agentMs/1000).toFixed(2)+' s':'';
+ const node=(title,text)=>'<div class="ex-node"><strong>'+title+'</strong><div>'+text+'</div></div>';
+ return '<div class="ex-path '+(arm?'ex-moli':'')+'"><div class="ex-route">'+(arm?'Moli':L('原版','Original'))+'<span class="'+(passed?'ex-ok':'ex-no')+'">'+(passed?L('✓ 通过','✓ Pass'):L('× 未通过','× Fail'))+'</span></div>'+
+ node(action,note+(first.title && first.lines?' · '+measure(first):'')+(duration?'<br>'+duration:''))+node(label,step)+node(L('答案摘要','Answer'),output)+'</div>'
+}
+function meter(title,a,b,format){
+ return '<div class="ex-meter"><div class="ex-row"><strong>'+title+'</strong><b>'+delta(a,b)+'</b></div>'+[a,b].map((v,k)=>'<div class="ex-bar"><span>'+(k?'Moli':L('原版','Original'))+'</span><i><b style="width:'+v/Math.max(a,b)*100+'%"></b></i><em>'+format(v)+'</em></div>').join('')+'</div>'
+}
+function card(i){
+ const d=db.cases[i],topic=topics()[i], {runs:[n,m],group:[a,b]}=d.comparisons[client];
+ const gain=(b[0]-a[0])*100/a[1];
+ const stat=(k,v)=>'<div><small>'+k+'</small><b>'+v+'</b></div>';
+ return '<article class="ex-case" data-case="'+d.id+'"><div class="ex-row"><div class="ex-tag"><span>'+topic[0]+' · #'+d.id+'</span>　'+names()[client]+'</div><a class="ex-tag" href="'+esc(d.url)+'" target="_blank" rel="noopener noreferrer">'+new URL(d.url).hostname+' ↗</a></div><h3>'+topic[1]+'</h3><p>'+topic[2]+'</p>'+
+ '<div class="ex-group">'+stat(L('本类通过数 · 共 ','Passes out of ')+a[1]+L(' 题',''),a[0]+' → '+b[0]+'　'+(gain>0?'+':'')+gain.toFixed(1)+L(' 个百分点',' pp'))+stat(L('本类单题平均耗时','Mean time in category'),a[2].toFixed(2)+' → '+b[2].toFixed(2)+' s　'+delta(a[2],b[2]))+stat(L('本类单题平均 token','Mean tokens in category'),num(Math.round(a[3]))+' → '+num(Math.round(b[3]))+'　'+delta(a[3],b[3]))+'</div>'+
+ '<div class="ex-tag">'+L('这道题的执行过程','Recorded steps for this question')+'</div>'+path(n,0,i,topic)+path(m,1,i,topic)+
+ '<div class="ex-meters">'+meter(L('本题总耗时','Total time'),n.seconds,m.seconds,x=>x.toFixed(2)+' s')+meter(L('本题 token','Total tokens'),n.tokens,m.tokens,num)+'</div>'+
+ '<p class="ex-foot">'+topic[4]+'</p><details><summary>'+L('查看实际动作和完整答案','View recorded actions and answers')+'</summary><pre>'+esc(JSON.stringify({url:d.url,query:d.key,native:n,moli:m},null,2))+'</pre></details></article>'
+}
+function draw(){
+ root.lang=zh?'zh-CN':'en';
+ $('h2').textContent=L('八类网页，原版和 Moli 分别读到了什么？','Eight pages through two readers');
+ $('[data-language]').textContent=L('English','中文');
+ $('.ex-intro').textContent=L('每类选一题，优先展示结果不同或资源开销差异明显的情况。单题解释差异，类别均值涵盖全部题目。所有数字按原版 → Moli 排列。','One case per category, chosen for a clear change in outcome or cost. Category means cover every question, including failures. Figures run from original to Moli.');
+ const buttons=(items,active,key)=>items.map((name,i)=>'<button type="button" data-'+key+'="'+i+'" aria-pressed="'+(i===active)+'">'+name+'</button>').join('');
+ $('.ex-list').innerHTML=buttons(names(),client,'client');
+ $('.ex-cats').innerHTML=buttons(topics().map((t,i)=>t[0]+' <small>#'+db.cases[i].id+'</small>'),expand?-1:selected,'category');
+ $('[data-all]').textContent=expand?L('仅看一类','Show one'):L('展开全部八题','Show all eight');
+ $('.ex-book').innerHTML=expand?db.cases.map((_,i)=>card(i)).join(''):card(selected);
+ const [a,b]=db.all[client];
+ $('.ex-end').innerHTML='<strong>'+names()[client]+L(' · 全部 811 题',' · All 811 questions')+'</strong><p>'+L('换用 Moli 后，多答对 ','Moli answered ')+(b[0]-a[0])+L(' 题，单题平均耗时 ',' more questions correctly. Mean time ')+delta(a[2],b[2])+L('，平均 token ', ', mean tokens ')+delta(a[3],b[3])+L('。提升主要来自动态和风控网站。普通静态页的通过率差距小得多。PDF 先检查解析依赖，直接媒体文件只有 5 题，样本不足以判断一般表现。','. Dynamic sites and access checks accounted for most gains. Static sites gained less. Check PDF dependencies first. Five direct media files are too few to generalize.')+'</p>';
+ $('.ex-fine').textContent=L('流程来自工具记录和评分输出。字段定位依据返回内容和答案归纳。行数和字符数口径不同。条形图以本题较大值为满格，统计整题用时，不拆分未记录的步骤。Codex 子代理不含父会话，Claude Code 包含主会话与 WebFetch 子代理。','Steps reflect recorded actions and answers. Field labels summarize the evidence. Lines and characters use different units. Bars scale to the larger whole-question value. Codex children exclude the parent. Claude includes both the parent and WebFetch agent.');
+}
+document.querySelectorAll('[data-jump-example]').forEach(a=>a.addEventListener('click',()=>{
+ selected=Number(a.dataset.jumpExample);expand=false;client=selected===7?2:0;draw()
+}));
+root.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const k=b.dataset;
+ if('client'in k) client=Number(k.client);
+ else if('category'in k){selected=Number(k.category);expand=false}
+ else if('language'in k)zh=!zh;
+ else if('all'in k)expand=!expand;
+ else return;
+ const focus=b.matches('[data-client]')?'[data-client="'+client+'"]':b.matches('[data-category]')?'[data-category="'+selected+'"]':null;
+ draw();if(focus)$(focus).focus({preventScroll:true})
+});
+draw();
+})();
+</script>
+</section>
+<!-- /comparison -->
+</html>

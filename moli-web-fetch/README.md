@@ -2,13 +2,13 @@
 
 **Install** — Paste this into Claude Code or Codex.
 
-> Use the attached moli-web-fetch.sh or the moli-web-fetch installer from https://github.com/lexmount/lexmount-examples to install Moli Web Fetch for my user across all projects in every installed Claude Code and Codex CLI, install missing dependencies including Node.js 18+ and Moli, run setup.mjs verify for each client from a fresh session, and show the new receipts and any launch paths left unchanged.
+> Use the attached moli-web-fetch.sh or the moli-web-fetch installer from https://github.com/lexmount/lexmount-examples to install Moli Web Fetch for my user across all projects in every installed Claude Code and Codex CLI, install missing dependencies including Node.js 18+ and Moli, run node ~/.moli-web/setup.mjs verify from my project in a fresh terminal, and show the new receipts and any launch paths left unchanged.
 
 **Restore**
 
 > Run node ~/.moli-web/setup.mjs uninstall to restore my previous settings, keep unrelated edits, check that the Moli hooks are gone, and tell me which clients to restart.
 
-[Watch the 54-second demo](demo.mp4) · [Open the full comparison](https://yours.lexmount.cn/artifact-site/s/Z6SAFdm1cU9t) (internal)
+[Watch the 54-second demo](demo.mp4) · [Eight worked examples](#eight-worked-examples) · [Open the full comparison](https://yours.lexmount.cn/artifact-site/s/Z6SAFdm1cU9t) (internal)
 
 ## Choose where it runs
 
@@ -24,13 +24,22 @@ For one project, start `./.moli-web/codex` or `./.moli-web/claude` explicitly. U
 
 ## Check a real call
 
-Start a new terminal and reload VS Code. Run the check for each installed client from the project you use. Each check spends one short agent request and opens example.com with a unique ID. It fails if the matching successful receipt is missing.
+Open a new terminal in the project you use. Restart Codex and reload VS Code. One command tests all configured CLIs. Each test sends a short model request to read example.com with a fresh ID. A missing or stale receipt fails the check.
 
 ```sh
-node ~/.moli-web/setup.mjs verify codex
-node ~/.moli-web/setup.mjs verify claude
+node ~/.moli-web/setup.mjs verify
 node ~/.moli-web/setup.mjs logs
 ```
+
+To test just one client, append `codex` or `claude` to `verify`. Repeat in projects with their own client settings.
+
+| Where you work | What activates Moli | If verification fails |
+| --- | --- | --- |
+| Codex | The installer sets `web_search = "disabled"` and registers the required Moli MCP server in the active Codex home. | Check `CODEX_HOME`, the active profile and the project’s `.codex/config.toml`. Remove conflicting overrides you own. Ask the administrator about managed restrictions. |
+| Claude Code in Bash or Zsh | The shell function passes both the environment variable and the MCP file at startup. | Check `type claude` in a new terminal. For scripts or shells that skip startup files, use `~/.moli-web/claude-wrapper` directly. |
+| Claude Code in VS Code | The default user profile launches the extension binary through `~/.moli-web/claude-vscode`. | Check `claudeCode.claudeProcessWrapper` in the active profile. Use the full path to the editor wrapper, reload the window and test inside the extension. |
+
+Environment variables alone do not switch either client. On Claude Code 2.1.357, a user MCP connection and a variable in settings could leave WebFetch on the built-in reader. Codex verification reads the effective configuration for the current directory and fails if native web is still enabled, even if Moli is available. It checks the standard CLI launch. Explicit CLI flags and separate editor profiles need their own checks.
 
 For an editor session, ask “Use WebFetch to read https://quotes.toscrape.com/js/ and give the first quote’s author.” Look for a fresh `Moli Web Fetch  OK` entry for the right client. The answer alone proves little. `status` shows configuration and the last call separately. `logs` shows up to 20 recent calls per client with UTC time, provider, action, outcome, tool latency and output length. The receipts omit URLs, keywords, page text and secrets. A failed read also leaves a receipt.
 
@@ -49,6 +58,60 @@ MOLI_SEARCH_PROVIDER=moli codex
 
 The default provider is `openai`. To make your choice persistent, set the corresponding variable in your shell environment. The installer saves only variable names. If search fails, Codex gets an error. A query never moves to a different provider automatically.
 
+## Eight worked examples
+
+[Download the interactive comparison](cases.html) and open it in a browser to switch between Codex process, Codex child and Claude Code. Each example shows the category average, the recorded calls, the output and the time and token costs for one question. The [full report](https://yours.lexmount.cn/artifact-site/s/Z6SAFdm1cU9t#examples) also links each ranking to its example.
+
+These cases highlight differences in answers or cost. Use the category figures to judge typical performance. Time includes failed attempts.
+
+### Dynamic sites · The first review
+
+Both readers opened the same page. Codex searched the returned text for `review` and returned a null field. Moli returned the review text in one read. This question finished faster with Moli, though mean time across the 116 dynamic questions rose 2.0% for Codex processes.
+
+![Dynamic review extraction, question 227](cases/227.png)
+
+### Access checks · The Division B event list
+
+The original reader returned a 13-line challenge page. Moli retrieved the 23 events. That took longer. Across 173 access-check questions, Codex processes answered 114 more correctly and spent 31.4% more time per question.
+
+![Science Olympiad event list, question 415](cases/415.png)
+
+### Static sites · A Kubernetes reference page
+
+Both readers got all three fields right. Moli used fewer tokens but took longer on this question. Across the category the pass rate rose by 7.1 percentage points for Codex processes, far less than on dynamic sites.
+
+![ConfigMap fields and size limit, question 522](cases/522.png)
+
+<details><summary>Popular sites · Four customer figures on DingTalk</summary>
+
+![DingTalk homepage, question 460](cases/460.png)
+
+</details>
+
+<details><summary>Articles · Browser resume times in a technical post</summary>
+
+![Memory page sizes and resume times, question 709](cases/709.png)
+
+</details>
+
+<details><summary>Documents · BERT model sizes in a PDF</summary>
+
+![BERT paper with pdftotext unavailable, question 456](cases/456.png)
+
+</details>
+
+<details><summary>Media pages · File size in a Blender directory listing</summary>
+
+![Blender archive size, question 582](cases/582.png)
+
+</details>
+
+<details><summary>Media files · An audio stream inside a WebM file</summary>
+
+![Claude Code reading WebM audio properties, question 261](cases/261.png)
+
+</details>
+
 ## What changed in Web Extract?
 
 Each method answered the same 811 questions. A pass required the expected JSON and evidence of reading the assigned page. No search or shell calls were observed. The [benchmark](benchmark/README.md#compare-readers-on-a-supplied-url) reproduces all six methods and breaks the results down by page type.
@@ -62,7 +125,7 @@ Each method answered the same 811 questions. A pass required the expected JSON a
 | Claude Code | Built-in | 394 / 811 (48.6%) | 23,149 / 16,132 / 48,791 | 8.99 / 7.93 / 16.41 |
 | Claude Code | Moli | 599 / 811 (73.9%) | 20,077 / 15,928 / 46,262 | 12.05 / 10.47 / 23.66 |
 
-Compare readers within a pair. All answers used GPT-6 Luna. Codex processes include startup time. Codex children exclude the GPT-6.3 Astra parent, whose usage is listed separately in the report. Claude Code includes both the parent and its built-in web-fetch agent. Tokens include cached input once. These figures cover completed cases on Moli 1.1.36. Live pages can change. The test host lacked Poppler. All nine document questions that passed only in the native Codex process arm required PDF reads. Install Poppler before using Moli with PDFs.
+Across all 811 questions, mean time rose by 9.4% for Codex processes, 29.5% for Codex children and 33.9% for Claude Code. Mean token use fell by 29.2%, 23.9% and 13.3% respectively. Compare readers within a pair. All answers used GPT-6 Luna. Codex processes include startup time. Codex children exclude the GPT-6.3 Astra parent, whose usage is listed separately in the report. Claude Code includes both the parent and its built-in web-fetch agent. Tokens include cached input once. These figures cover completed cases on Moli 1.1.36. Live pages can change. The test host lacked Poppler. All nine document questions that passed only in the native Codex process arm required PDF reads. Install Poppler before using Moli with PDFs.
 
 To distribute a standalone installer without repository access, run `node bundle.mjs > moli-web-fetch.sh` and share that file.
 
