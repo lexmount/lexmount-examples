@@ -6,11 +6,11 @@
 
 811 道指定网址的题目，换用 Moli Web Fetch 后，Codex 子代理通过率从 **44.5% 升至 73.7%**，平均每题少用 **23.9%** 的 token。Claude Code 从 **48.6% 升至 73.9%**，少用 **13.3%**。代价是平均每题分别多花 3.63 秒和 3.06 秒。
 
-**适用场景**　Claude Code 替换 WebFetch 的取页服务。Codex 默认保留官方搜索并增加 Moli Web Fetch 读页。要强制使用 Moli Web Fetch，请看下方的 Codex 搜索设置。
+**适用场景**　让 Codex 通过一个工具搜索、打开网页和查找原文。Claude Code 只替换 WebFetch 的取页服务，WebSearch 保持原样。
 
 **安装或更新**　把这句话交给你的 Agent。
 
-> 请为当前用户全局安装 Moli Web Fetch，已安装就原地更新，保留现有客户端和搜索设置。请参照 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 补齐依赖，重新下载最新版安装脚本并无参数运行，用当前客户端读取 probe 生成的网址，再用 proof 核对回执。
+> 请为当前用户全局安装 Moli Web Fetch，已安装就原地更新，保留已接入的客户端。在 Codex 中关闭原生网页工具，由 Moli 读取网页、通过 DuckDuckGo 搜索。原先关闭搜索的继续关闭。请参照 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 补齐依赖，重新下载最新版安装脚本并无参数运行，重启后运行 node ~/.moli-web/setup.mjs verify 检查配置和读页回执。
 
 **恢复**
 
@@ -22,7 +22,7 @@
 
 ### Codex
 
-整套替换时，Codex 停用内置的 `web_search`，改用 MCP 服务 `moli` 的 `web` 工具。`open` 用本地浏览器打开网址，`find` 在页面正文里查找。启用搜索后，`search` 接收关键词。日常使用直接在当前会话里调用。图下方的子代理数据来自 811 题对照评测，所有题都给了网址，搜索调用为零。
+安装器将 `web_search` 设为 `"disabled"`，在 Codex 中注册一个必需的 MCP 工具 `moli.web`。给了网址就用 `open` 打开，用 `find` 查找原文。需要找网址时，`search` 通过 Moli 查询 DuckDuckGo。三个动作都在当前会话中调用。图下方的子代理数据来自 811 道指定网址的题目，搜索调用为零。
 
 ![Codex 子代理用 Moli Web Fetch 打开和查找，811 题通过率从 44.5% 升至 73.7%，平均每题少用 23.9% 的 token](moli-web-fetch-codex.webp)
 
@@ -42,24 +42,17 @@ macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型�
 | 只装一个客户端 | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
 | 仅当前项目 | 在目标目录用安装器绝对路径加 `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
-再次运行最新版脚本即可更新 Moli Web Fetch。全局更新不带参数，项目更新在原项目目录加 `install --scope project`。更新时不设置 `MOLI_SEARCH_PROVIDER`，也不传 `--client`。已有的浏览器、客户端配置和卸载备份会保留。重启客户端后再验证。
+再次运行最新版脚本即可更新 Moli Web Fetch。全局更新不带参数，项目更新在原项目目录加 `install --scope project`。更新时不设置 `MOLI_SEARCH_PROVIDER`，也不传 `--client`。保留浏览器、客户端选择和卸载备份。旧版 Codex 的 `native` 和 `openai` 模式会迁移到 Moli，已关闭的搜索保持关闭。重启客户端后再验证。
 
-项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。
+项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。如果 Codex 读不到项目配置，启动器只启用 `open` 和 `find`。要在该项目中开启搜索，请运行 `MOLI_SEARCH_PROVIDER=moli sh moli-web-fetch.sh install --scope project`。
 
 ## Codex 搜索设置
 
-**沿用 Codex 官方搜索**　默认选 `native`。关键词仍交给已登录的 Codex，无需再登录或配置密钥。Moli Web Fetch 提供 `open` 和 `find`。两套读页工具都可用，指定「用 moli 的 web 打开这个链接」并核对回执即可确认本次调用。原来关闭搜索的用户会保留该设置。
+**默认由 Moli 搜索。** 只有 `search` 会把关键词发给 DuckDuckGo。无需额外账号或 API 密钥，也不会为搜索再启动一个模型。搜索结果会占用当前会话的上下文。遇到验证码时工具会报错，不会切回 Codex 原生工具。你仍可直接提供网址。
 
-**让同一个 MCP 工具处理三个动作**　Codex 没有向 MCP 开放用当前登录代发原生搜索的接口。选 `openai` 可调用 OpenAI 独立搜索 API，需另配项目密钥。选 `moli` 使用 DuckDuckGo。
+**只读指定网址**　如果只需要 `open` 和 `find`，可运行 `MOLI_SEARCH_PROVIDER=off sh moli-web-fetch.sh install --client codex`。将 `off` 改为 `moli` 可重新开启关键词搜索。两种模式都会关闭原生网页工具。要恢复原来的官方搜索和读页，请卸载。
 
-| 安装时的 MOLI_SEARCH_PROVIDER | 关键词搜索 | 打开和查找 |
-| --- | --- | --- |
-| `native`（默认） | Codex 原有设置 | Moli Web Fetch 和原生工具可并存 |
-| `off` | 禁用 | 仅 Moli Web Fetch |
-| `moli` | Moli Web Fetch 读取 DuckDuckGo | 仅 Moli Web Fetch |
-| `openai` | 独立的 OpenAI 试验接口，启动时需提供 `MOLI_OPENAI_API_KEY`，可能另收费 | 仅 Moli Web Fetch |
-
-后三种模式均关闭 Codex 整个原生网页工具。需要搜索时，`moli` 和 `openai` 把三个动作放进同一个 MCP 工具 `web`，不会另开模型会话。只读指定链接时，可在本目录运行 `MOLI_SEARCH_PROVIDER=off ./install.sh install --client codex`。恢复默认用 `MOLI_SEARCH_PROVIDER=native ./install.sh install --client codex`。
+在实际项目里运行 `node ~/.moli-web/setup.mjs verify codex`。若项目设置重新开启了原生网页工具，验证会失败。运行 `node ~/.moli-web/setup.mjs logs` 可分别查看 `Moli Web Search` 和 `Moli Web Fetch` 的调用记录。
 
 ## 接入其他 Agent
 
@@ -99,7 +92,7 @@ node ~/.moli-web/setup.mjs logs
 
 | 入口 | 生效条件和排查方法 |
 | --- | --- |
-| Codex | 保留已有的搜索设置，注册必需的 Moli Web Fetch 服务。在实际项目中运行验证，检查配置档、启动参数和项目设置是否覆盖用户配置。 |
+| Codex | 关闭原生网页工具，注册必需的 Moli Web Fetch 服务。在实际项目中运行验证，检查配置档、启动参数和项目设置是否覆盖用户配置。 |
 | Claude Code | 安装器把通用启动器放到 Bash 和 Zsh 的 PATH 前面。它同时传入 `CLAUDE_CODE_WEBFETCH_MCP_TOOL` 和 `--mcp-config`。用 `command -v claude` 检查，路径应为 `~/.moli-web/shims/claude`。此变量未公开承诺兼容，升级后请复验。 |
 | VS Code 中的 Claude Code | 安装器会为已有的默认用户目录配置启动器。其他配置档需将 `claudeCode.claudeProcessWrapper` 指向 `~/.moli-web/claude-vscode` 的绝对路径，重新加载窗口，在扩展里实际读一页并核对日志。 |
 

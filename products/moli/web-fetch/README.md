@@ -6,11 +6,11 @@ Can you see a review on a product page that your agent can’t find? Let Moli We
 
 On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%** passing with **23.9% fewer tokens** per question. Claude Code went from **48.6% to 73.9%** with **13.3% fewer tokens**. Mean time rose by 3.63 s and 3.06 s per question, respectively.
 
-**When to use it**　Replace the fetch backend of Claude Code’s WebFetch, or add Moli Web Fetch to Codex while keeping native search. For exclusive routing in Codex, see Codex search settings below.
+**When to use it**　Give Codex one tool for keyword search, opening URLs and finding passages. In Claude Code, replace the WebFetch backend and keep WebSearch unchanged.
 
 **Install or update** — Paste this into your agent.
 
-> Install Moli Web Fetch for my user across projects or update it in place. Keep existing clients and search settings. Follow https://github.com/lexmount/lexmount-examples/tree/main/products/moli/web-fetch to install dependencies and download the latest installer and run it without arguments. Have this client read the probe URL and verify the receipt with proof.
+> Install Moli Web Fetch for my user across projects or update it in place. Keep my existing clients. In Codex disable native web and use Moli for DuckDuckGo search and page reads. Keep search off if previously disabled. Follow https://github.com/lexmount/lexmount-examples/tree/main/products/moli/web-fetch to install dependencies. Download the latest installer and run it without arguments. After restart, run node ~/.moli-web/setup.mjs verify to check routing and the read receipt.
 
 **Restore**
 
@@ -22,7 +22,7 @@ On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%
 
 ### Codex
 
-For full replacement, Codex disables its built-in `web_search` and calls the `web` tool on the `moli` MCP server. `open` loads a URL locally, `find` locates text on the page, and optional `search` takes keywords. Use it directly in your current session. The subagent figures below come from 811 supplied-URL questions with zero searches.
+The installer sets `web_search = "disabled"` and registers one required MCP server with a single tool, `moli.web`. Given a URL, `open` loads it locally and `find` locates a passage. To discover URLs, `search` queries DuckDuckGo through Moli. All three actions run in the current session. The subagent benchmark below recorded zero searches across 811 questions with supplied URLs.
 
 ![Codex subagent with Moli Web Fetch, 44.5% to 73.7% passing with 23.9% fewer tokens per question](moli-web-fetch-codex.webp)
 
@@ -42,24 +42,17 @@ On macOS or Linux you can read a page without an agent account. The standalone s
 | Only Codex or only Claude Code | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
 | One project | Run the installer by absolute path from the project with `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
-To update Moli Web Fetch, download the latest script again. Run it without arguments for a user install or with `install --scope project` in the original project. Leave `MOLI_SEARCH_PROVIDER` unset and omit `--client`. This keeps the browser, client settings and uninstall backups intact. Restart clients before verification.
+To update Moli Web Fetch, download the latest script again. Run it without arguments for a user install or with `install --scope project` in the original project. Leave `MOLI_SEARCH_PROVIDER` unset and omit `--client`. The update keeps your browser, client selection and uninstall backups. Older Codex installations using `native` or `openai` switch to DuckDuckGo through Moli. Disabled search stays off. Restart clients before verification.
 
-For one project, use `./.moli-web/mcp.json` or start `./.moli-web/codex` or `./.moli-web/claude` explicitly. Use `./.moli-web/setup.mjs` in place of `~/.moli-web/setup.mjs` below and in the restore prompt. User settings stay untouched.
+For one project, use `./.moli-web/mcp.json` or start `./.moli-web/codex` or `./.moli-web/claude` explicitly. Use `./.moli-web/setup.mjs` in place of `~/.moli-web/setup.mjs` below and in the restore prompt. User settings stay untouched. If Codex cannot read your project settings, the launcher keeps only `open` and `find`. To enable search in that project, run `MOLI_SEARCH_PROVIDER=moli sh moli-web-fetch.sh install --scope project`.
 
 ## Codex search settings
 
-**Keep native Codex search.** The default, `native`, lets Codex handle keywords with your existing sign-in. No extra login or key is needed. Moli Web Fetch provides `open` and `find`. Both readers may be available. Ask “Open this link with the moli web tool” and check the receipt. If search was off, it stays off.
+**Moli handles keyword search by default.** Only `search` sends keywords to DuckDuckGo. No extra account, API key or model session is required. Results use context in your current session. If the engine requests human verification, the tool reports an error. It never switches to native search. You can still supply a URL directly.
 
-**Use one MCP tool for all three actions.** Codex exposes no MCP interface to run native search with the current login. Choose `openai` for the separate OpenAI search API with a project key, or `moli` for DuckDuckGo.
+**Read URLs only.** Run `MOLI_SEARCH_PROVIDER=off sh moli-web-fetch.sh install --client codex` to keep only `open` and `find`. Replace `off` with `moli` to enable keyword search again. Both modes disable native web. Uninstall to restore the original Codex tools.
 
-| MOLI_SEARCH_PROVIDER at install time | Keyword search | Open and find |
-| --- | --- | --- |
-| `native` (default) | Existing Codex settings | Both readers can be available |
-| `off` | Disabled | Moli Web Fetch only |
-| `moli` | DuckDuckGo via Moli Web Fetch | Moli Web Fetch only |
-| `openai` | Separate OpenAI alpha endpoint, requires `MOLI_OPENAI_API_KEY` at launch and may incur charges | Moli Web Fetch only |
-
-The last three modes disable the entire native web tool. With `moli` or `openai`, one MCP tool named `web` offers all three actions without launching another model session. For URL-only work run `MOLI_SEARCH_PROVIDER=off ./install.sh install --client codex` here. To restore the default run `MOLI_SEARCH_PROVIDER=native ./install.sh install --client codex`.
+Run `node ~/.moli-web/setup.mjs verify codex` from your project. Verification fails if a project override turns native web back on. Use `node ~/.moli-web/setup.mjs logs` to check calls to Moli Web Search and Moli Web Fetch.
 
 ## Connect another agent
 
@@ -97,7 +90,7 @@ To test just one client, append `codex` or `claude` to `verify`. Repeat in proje
 
 | Where you work | What activates Moli Web Fetch | If verification fails |
 | --- | --- | --- |
-| Codex | Registration adds a required MCP server and preserves your search preferences. | Check CODEX_HOME, the active profile and project overrides. |
+| Codex | Native web is disabled and the Moli MCP server is required. | Check CODEX_HOME, the active profile and project overrides. |
 | Claude Code in Bash or Zsh | The PATH launcher passes both the environment variable and the MCP file at startup. | Check that `command -v claude` in a new terminal points to `~/.moli-web/shims/claude`. |
 | Claude Code in VS Code | The default user profile launches the extension binary through `~/.moli-web/claude-vscode`. | Check `claudeCode.claudeProcessWrapper` in the active profile. Use the full path to the editor wrapper, reload the window and test inside the extension. |
 
@@ -186,9 +179,9 @@ To distribute a standalone installer without repository access, run `node bundle
 | --- | --- | --- |
 | `open` | URL, optional character offset | Moli Web Fetch returns Markdown. Short or incomplete pages get one retry after the DOM settles. |
 | `find` | URL, phrase, optional offset | Moli Web Fetch returns the passage around the first match. Pages stay cached for 15 minutes within a server process. |
-| `search` (opt-in) | Query | OpenAI returns search results, or Moli Web Fetch reads DuckDuckGo when selected. |
+| `search` | Query | Moli returns links and snippets from DuckDuckGo. |
 
-OpenAI mode posts keywords to the [standalone endpoint used by Codex 0.172.0](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/codex-api/src/endpoint/search.rs). The request includes the required model identifier `gpt-6-luna` and omits conversation history. This alpha endpoint may change or be unavailable to some projects. It requires a separate project key. A Codex sign-in alone does not authorize it. Tool results use context in the current model. Search service charges may apply. The `moli` mode sends keywords to DuckDuckGo, which may throttle or block requests. Both modes fetch pages from the local network with private destinations blocked by default.
+[Codex 0.172.0 disables the native web tool](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/ext/web-search/src/extension.rs#L136-L138) before it attaches Codex credentials. Moli Web Fetch does not read your Codex login. Private network destinations are blocked by default.
 
 ## Limits
 

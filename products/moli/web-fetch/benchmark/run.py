@@ -35,8 +35,8 @@ CLIENTS = ("codex", "claude")
 
 def reader_search():
     provider = os.getenv("MOLI_SEARCH_PROVIDER") or "off"
-    if provider not in ("off", "openai", "moli"):
-        raise ValueError("Benchmark search must be off, openai or moli")
+    if provider not in ("off", "moli"):
+        raise ValueError("Benchmark search must be off or moli")
     return provider
 
 
@@ -123,7 +123,7 @@ def command(client, arm, binary, log, control=None):
         if moli:
             args = json.dumps([str(SERVER), "--tools", "web"])
             cmd += ["-c", 'mcp_servers.moli.command="node"', "-c", f"mcp_servers.moli.args={args}",
-                    "-c", 'mcp_servers.moli.env_vars=' + ('["MOLI_OPENAI_API_KEY"]' if reader_search() == "openai" else "[]"),
+                    "-c", 'mcp_servers.moli.env_vars=[]',
                     "-c", f"mcp_servers.moli.env={{MOLI_BINARY={json.dumps(binary)},MOLI_SEARCH_PROVIDER={json.dumps(reader_search())}}}",
                     "-c", 'mcp_servers.moli.omit_tools_from=["deferred"]']
     else:

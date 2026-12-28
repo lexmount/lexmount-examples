@@ -8,7 +8,7 @@ Run the comparison from a terminal without an editor, existing chat or global ag
 
 ## Compare readers on a supplied URL
 
-Start with one question across all six methods. You need macOS or Linux, Node.js 18+, uv, Codex, Claude Code and Moli. Sign in to Codex with GPT-6.3 Astra and GPT-6 Luna access. Export an official OpenAI project key as `OPENAI_API_KEY` for Claude Code. Remove conflicting service URLs. The Claude adapter key is only shared with Codex search when you explicitly select `MOLI_SEARCH_PROVIDER=openai`. The recorded comparison selected OpenAI and made zero searches. The benchmark defaults to URL reads only. Everyday installs preserve native Codex search. A key alone never enables search. Set `MOLI_BINARY` if Moli is outside PATH.
+Start with one question across all six methods. You need macOS or Linux, Node.js 18+, uv, Codex, Claude Code and Moli. Sign in to Codex with GPT-6.3 Astra and GPT-6 Luna access. Export an official OpenAI project key as `OPENAI_API_KEY` for Claude Code. Remove conflicting service URLs. The Claude adapter key is never passed to the search tool. The benchmark defaults to URL reads only. Set `MOLI_BINARY` if Moli is outside PATH.
 
 ```sh
 ./pages.sh 1 results/smoke
@@ -33,14 +33,14 @@ uv run run.py --client codex --codex-control page --out results/process --limit 
 uv run page_runs.py --client codex --raw results/process/page --out results/audited
 ```
 
-For children, use the commands below. For the separate search endpoint, export `MOLI_SEARCH_PROVIDER=openai` and set `MOLI_OPENAI_API_KEY` to an official project key. To use Moli with DuckDuckGo instead, export `MOLI_SEARCH_PROVIDER=moli` before launching the benchmark. Opening a URL and finding text do not require a search key. Start with one question. The full run uses a separate directory.
+For children, start with one question. The full run uses a separate directory.
 
 ```sh
 uv run children.py --url-only --out results/page-smoke
 uv run children.py --url-only --limit 811 --jobs 8 --out results/page
 ```
 
-Each side gets the same URL, question, schema and instructions. Open only that URL, repeat reads or find text within the page as needed, and return null if the answer is unavailable. Shell access is disabled. The native side keeps live web access. The Moli Web Fetch side uses the installer's MCP server with one `web` tool for open and find. To match the original availability of search, opt into openai as described above.
+Each side gets the same URL, question, schema and instructions. Open only that URL, repeat reads or find text within the page as needed, and return null if the answer is unavailable. Shell access is disabled. The native side keeps live web access. The Moli Web Fetch side uses the installer's MCP server with one `web` tool for open and find. Set `MOLI_SEARCH_PROVIDER=moli` to expose all three actions as in a standard install. Any search still disqualifies the answer.
 
 The scorer records two outcomes. `matched` checks the submitted JSON against the pinned answers. `ok` also requires a positive line count from the native reader on a response without a known error or bot-check title or nonempty page text from Moli. The native trace exposes line counts rather than the full text. Neither signal proves that every field appears on the page. Automatic redirects inside a read are allowed. An explicit request for another URL, a search, a command, an unknown action, or a native find before the page was opened disqualifies that answer. A Moli find reads the URL itself. A native find without a URL is accepted only after opening the assigned page. Each question stays in the denominator on both sides. Only incomplete dispatches are retried.
 

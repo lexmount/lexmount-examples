@@ -1,5 +1,10 @@
 # Changelog · 版本记录
 
+## 0.4.0 — 2026-12-28
+
+- Codex now disables native web. The `moli.web` tool opens URLs, finds text and searches DuckDuckGo without an extra model or API key. Updates migrate the previous native and OpenAI modes. Use `off` for URL-only access.
+- Codex 改用 `moli.web`，关闭原生网页工具。Moli 负责打开网页、页内查找和通过 DuckDuckGo 搜索。升级会迁移旧版的原生搜索和独立 OpenAI 搜索模式。仅需读页时可选 `off`。
+
 ## 0.3.3 — 2026-12-28
 
 - Run the latest installer again to update Moli Web Fetch while keeping the same clients and search settings.
