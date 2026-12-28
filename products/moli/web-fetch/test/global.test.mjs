@@ -214,7 +214,7 @@ test('Codex restores comments, CRLF and missing final newline through reinstall'
     assert.equal(run('install', '--client', 'codex').status, 0);
     const current = readFileSync(config, 'utf8');
     assert.ok(current.startsWith('# web_search = "live"\r\n'));
-    assert.ok(current.includes('\nweb_search = "live"\r\n'));
+    assert.ok(current.includes('\nweb_search = "disabled"\r\n'));
     assert.equal(current.match(/^web_search/gm).length, 1);
   }
   assert.equal(run('uninstall').status, 0);
@@ -558,24 +558,39 @@ test('an interrupted PATH launcher installation leaves the original CLI usable a
   assert.equal(retry.status, 0, retry.stderr);
   assert.equal(run('uninstall').status, 0);
 });
-test('switching back to native restores the original search policy, even when absent', (t) => {
-  for (const policy of ['', 'web_search = "disabled"\n', 'web_search = "live"\n']) {
+test('a default install replaces the whole Codex tool and removal restores the exact search policy', t => {
+  for (const policy of ['', 'web_search = "disabled"\n', 'web_search = "live"\n', "web_search='cached' # original\n"]) {
     const {home, config, run} = fixture(t);
     mkdirSync(join(home, '.codex'));
     const old = policy + '[features]\n';
     writeFileSync(config, old);
-    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install', '--client', 'codex'], {
-      cwd: home, env: { HOME: home, PATH: home + ':' + process.env.PATH, MOLI_SEARCH_PROVIDER: 'moli' },
-    });
-    assert.equal(r.status, 0);
-    assert.match(readFileSync(config, 'utf8'), /web_search = "disabled"/);
     assert.equal(run('install', '--client', 'codex').status, 0);
     const current = readFileSync(config, 'utf8');
-    assert.ok(current.startsWith(old));
+    assert.match(current, /^web_search = "disabled"$/m);
+    assert.equal(current.match(/^web_search *=/gm).length, 1);
     assert.doesNotMatch(current, /MOLI_OPENAI_API_KEY/);
+    const mode = policy.includes('disabled') ? 'off' : 'moli';
+    assert.ok(current.includes('MOLI_SEARCH_PROVIDER = "' + mode + '"'));
     assert.equal(run('uninstall').status, 0);
     assert.equal(readFileSync(config, 'utf8'), old);
   }
+});
+
+test('a project launcher disables native web and exposes only the Moli web actions', t => {
+  const {home} = fixture(t);
+  const cwd=join(home,'project');
+  mkdirSync(cwd);
+  const env={HOME:home, PATH:home+':'+process.env.PATH};
+  const run=(...args)=>spawnSync(process.execPath,[fileURLToPath(new URL('../setup.mjs',import.meta.url)),...args],{env,cwd});
+  writeFileSync(join(home, 'codex'), '#!/bin/sh\nprintf "%s\\n" "$@"\n');
+  assert.equal(run('install','--scope','project','--client','codex').status, 0);
+  const r = spawnSync(join(cwd,'.moli-web/codex'), [], {
+    env, cwd, encoding:'utf8'
+  });
+  assert.equal(r.status,0,r.stderr);
+  assert.match(r.stdout,/web_search="disabled"/);
+  assert.match(r.stdout,/MOLI_SEARCH_PROVIDER="moli"/);
+  assert.doesNotMatch(r.stdout,/API_KEY/);
 });
 test('reader accepts a 0.2 profile but rejects a missing provider on a current profile', (t) => {
   const { home, run } = fixture(t);
@@ -629,16 +644,15 @@ test('fresh MCP profiles may start empty, and later host edits must survive remo
 
 test('Codex reports the installed search mode on install and status', (t) => {
   for (const [mode, message] of [
-    ['native', /native search settings preserved/i],
+    [undefined, /DuckDuckGo/],
     ['off', /search disabled/i],
-    ['openai', /OpenAI.*MOLI_OPENAI_API_KEY/],
     ['moli', /DuckDuckGo/],
   ]) {
-    const {run} = fixture(t, mode === 'native' ? {} : {MOLI_SEARCH_PROVIDER: mode});
+    const {run} = fixture(t, mode ? {MOLI_SEARCH_PROVIDER: mode} : {});
     for (const result of [run('install', '--client', 'codex'), run('status')]) {
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, message);
-      if (mode !== 'moli') assert.doesNotMatch(result.stdout, /DuckDuckGo/);
+      if (mode === 'off') assert.doesNotMatch(result.stdout, /DuckDuckGo/);
     }
   }
 });
@@ -678,4 +692,36 @@ test('an interrupted update leaves both runtime files on the old release', t => 
   writeFileSync(server,'// previous release');
   failWrite(join(dir,'setup.mjs'));
   assert.equal(readFileSync(server,'utf8'),'// previous release');
+});
+
+test('updating a 0.3 native profile replaces web and keeps the pre-install policy for removal', t => {
+  const {home, config, run, failWrite} = fixture(t);
+  const dir = join(home, '.moli-web');
+  mkdirSync(dir);
+  mkdirSync(join(home, '.codex'));
+  const original = 'web_search = "live" # personal\n[features]\n';
+  const server = '# >>> moli-web-fetch >>>\n[mcp_servers.moli]\n' +
+    'env = { MOLI_BINARY = ' + JSON.stringify(join(home, 'moli')) + ', MOLI_SEARCH_PROVIDER = "native" }\n' +
+    '# <<< moli-web-fetch <<<\n';
+  writeFileSync(config, original + server);
+  const manifest = join(dir, 'install.json');
+  writeFileSync(manifest, JSON.stringify({codex: config, codexSearch: 'native', hosts: []}));
+  writeFileSync(join(dir, 'codex-previous.json'), JSON.stringify({native:true, server}));
+  writeFileSync(join(dir, 'mcp.json'), JSON.stringify({
+    mcpServers:{moli:{args:[join(dir,'server.mjs'),'--tools','web'],env:{MOLI_BINARY:join(home,'moli')}}}
+  }));
+  for (const file of ['server.mjs','setup.mjs']) writeFileSync(join(dir,file), '// old');
+  failWrite(join(dir,'setup.mjs'));
+  assert.equal(readFileSync(config,'utf8'), original+server);
+  assert.equal(JSON.parse(readFileSync(manifest)).codexSearch,'native');
+  for (let i=0;i<2;i++) {
+    const r=run('install');
+    assert.equal(r.status,0,r.stderr);
+    const active=readFileSync(config,'utf8');
+    assert.match(active,/^web_search = "disabled"$/m);
+    assert.match(active,/MOLI_SEARCH_PROVIDER = "moli"/);
+    assert.doesNotMatch(active,/web_search = "live"/);
+  }
+  assert.equal(run('uninstall').status,0);
+  assert.equal(readFileSync(config,'utf8'),original);
 });

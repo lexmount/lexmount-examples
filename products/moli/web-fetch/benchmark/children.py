@@ -48,7 +48,7 @@ class Dispatcher:
         if moli:
             config.update(
                 {
-                    "mcp_servers.moli.env_vars": ["MOLI_OPENAI_API_KEY"] if reader_search() == "openai" else [],
+                    "mcp_servers.moli.env_vars": [],
                     "mcp_servers.moli.env.MOLI_SEARCH_PROVIDER": reader_search(),
                     "mcp_servers.moli.command": "node",
                     "mcp_servers.moli.omit_tools_from": ["deferred"],

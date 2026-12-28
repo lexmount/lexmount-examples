@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -40,36 +40,15 @@ esac`, {mode:0o755});
   assert.doesNotMatch(calls,/secondary/);
 });
 
-test('the optional OpenAI search sends only the query to the Codex search endpoint', async t => {
-  const { searchOpenAI } = await import('../server.mjs');
-  const calls = [];
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    calls.push({ url, options });
-    return new Response(JSON.stringify({ output: 'Example (https://example.org/)\n\uE200cite\uE202turn0search0\uE201', encrypted_output: 'opaque' }));
-  });
-  const query = 'example & test';
-  const text = await searchOpenAI(query, 'sk-proj-example');
-  assert.equal(text, 'Example (https://example.org/)');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://api.openai.com/v1/alpha/search');
-  const options = calls[0].options;
-  assert.equal(options.redirect, 'error');
-  assert.equal(options.headers.Authorization, 'Bearer sk-proj-example');
-  const body = JSON.parse(options.body);
-  assert.deepEqual(body.commands, { search_query: [{ q: query }] });
-  assert.equal(body.input, undefined);
-  assert.doesNotMatch(options.body, /sk-proj/);
-});
-
-test('search fails closed without a key or with an unknown provider', () => {
-  for (const provider of ['openai', 'unexpected']) {
+test('retired and unknown search providers never send a query', () => {
+  for (const provider of ['native', 'openai', 'unexpected']) {
     const args = { action:'search', query:'example' };
     const input = JSON.stringify({jsonrpc:'2.0', id:1, method:'tools/call', params:{name:'web',arguments:args}})+'\n';
     const child = spawnSync(process.execPath,[fileURLToPath(new URL('../server.mjs',import.meta.url)), '--tools','web'],
       {input,env:{MOLI_SEARCH_PROVIDER:provider, PATH:''}});
     const result = JSON.parse(child.stdout).result;
     assert.equal(result.isError, true);
-    assert.match(result.content[0].text,provider !== 'openai' ? /MOLI_SEARCH_PROVIDER/ : /API_KEY/);
+    assert.match(result.content[0].text,/MOLI_SEARCH_PROVIDER/);
   }
 });
 
@@ -83,4 +62,19 @@ test('a project key alone never enables reader search', () => {
   assert.ok(!schema.query);
   assert.equal(call.result.isError,true);
   assert.match(call.result.content[0].text,/not provided/);
+});
+
+test('a search challenge is reported without falling back to a host or a second model', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'web-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const binary = join(dir,'moli');
+  writeFileSync(binary, '#!/bin/sh\necho "Please complete the following challenge to confirm this search was made by a human."\n', {mode:0o755});
+  const params = {name:'web', arguments:{action:'search', query:'example'}};
+  const result = spawnSync(process.execPath,[fileURLToPath(new URL('../server.mjs',import.meta.url)),'--tools','web'], {
+    input:JSON.stringify({id:1,method:'tools/call',params})+'\n', encoding:'utf8',
+    env:{PATH:'',MOLI_SEARCH_PROVIDER:'moli',MOLI_BINARY:binary}
+  });
+  const {result:reply}=JSON.parse(result.stdout);
+  assert.equal(reply.isError,true);
+  assert.match(reply.content[0].text,/DuckDuckGo.*verification/);
 });

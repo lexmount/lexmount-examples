@@ -14,7 +14,7 @@ uv run page_report.py --bundle ~/Downloads/pages.zip --out results/review
 
 在 macOS 或 Linux 上安装 Python 3.11+、uv、Node.js 18+、Moli、Claude Code 和 Codex。参考环境使用 Node.js 24.2.0、Moli 1.1.36、Claude Code 2.1.357、Codex 0.172.0，未安装 Poppler。建议在独立测试环境中运行。
 
-登录可用 GPT-6.3 Astra 和 GPT-6 Luna 的 Codex 账号。Claude Code 的适配器需要有 GPT-6 Luna 权限的官方 OpenAI 项目密钥，通过当前终端的 `OPENAI_API_KEY` 传入。此密钥用于评测中的模型调用，日常使用不需要。原评测选择了 OpenAI 搜索，六组均未搜索。若需保持该配置，实跑前设置 `export MOLI_SEARCH_PROVIDER=openai`，评测脚本才会把模型密钥传给搜索接口。清除冲突的服务地址。若 Moli 不在 PATH 中，请设置 `MOLI_BINARY`。脚本不会自动加载仓库里的 .env 文件。
+登录可用 GPT-6.3 Astra 和 GPT-6 Luna 的 Codex 账号。Claude Code 的适配器需要有 GPT-6 Luna 权限的官方 OpenAI 项目密钥，通过当前终端的 `OPENAI_API_KEY` 传入。该密钥只用于 Claude Code 的模型调用。811 题原始记录中，双方都能搜索，但六组的实际搜索次数均为零。清除冲突的服务地址。若 Moli 不在 PATH 中，请设置 `MOLI_BINARY`。脚本不会自动加载仓库里的 .env 文件。
 
 ```sh
 ./pages.sh 1 results/smoke
@@ -30,6 +30,6 @@ uv run page_report.py --bundle ~/Downloads/pages.zip --out results/review
 
 ## 计分和隔离
 
-每题给定网址，只允许反复读取和页内查找。自动重定向可接受，另开网址、搜索、执行命令或未知动作均不计分。原版需先打开再查找，Moli Web Fetch 的查找本身会读取网址。新版复跑时 Moli Web Fetch 默认只提供打开和查找。要复现原评测的搜索选项，请按上文设置 openai。旧版自由检索实验见[英文说明](README.md#historical-comparison-with-unrestricted-research)，两种分数不能混用。
+每题给定网址，只允许反复读取和页内查找。自动重定向可接受，另开网址、搜索、执行命令或未知动作均不计分。原版需先打开再查找，Moli Web Fetch 的查找本身会读取网址。新版复跑时 Moli Web Fetch 默认只提供打开和查找。若需要保留三个动作，可设置 `MOLI_SEARCH_PROVIDER=moli`。即使提供搜索工具，评分时仍会排除调用过搜索的答案。旧版自由检索实验见[英文说明](README.md#historical-comparison-with-unrestricted-research)，两种分数不能混用。
 
 Codex 进程每题使用临时配置目录。子代理每题新建线程，主代理用量单列。Claude Code 每题由主代理调用一次内置 web-fetch 子代理，只允许 WebFetch。答案符合预期 JSON 才算 matched，通过还要求读取证据。原版检查返回行数并排除已知错误和验证页，Moli Web Fetch 检查非空正文及后端回执。失败题保留在分母内。单独运行各组的命令见[分组指南](README.md#run-only-the-codex-pair-you-need)。

@@ -28,13 +28,26 @@ def codex_items(call, prompt):
 
 def check_search(call):
     items = codex_items(call, 'Search by keyword for the official Kubernetes ConfigMap documentation. '
-                       'Return the first result URL only. Do not open any pages.')
-    actions = [i.get('action', {}).get('type') for i in items if i.get('type') == 'web_search']
-    assert actions and set(actions) == {'search'}, f'Expected native keyword search, got {actions}'
-    assert not any(i.get('type') == 'mcp_tool_call' for i in items), 'Unexpected MCP call during search'
-    assert any('kubernetes.io/' in i.get('text', '') for i in items if i.get('type') == 'agent_message'), \
-        'No Kubernetes result'
-    print('Codex native search OK', flush=True)
+                       'Open the result, then use find on that same page to locate "cannot exceed". '
+                       'Return its URL and the size limit. Do not answer from snippets.')
+    assert not any(i.get('type') == 'web_search' for i in items), 'Built-in web is still active'
+    calls = [i for i in items if i.get('type') == 'mcp_tool_call']
+    assert all((i.get('server'), i.get('tool')) == ('moli', 'web') for i in calls), 'Unexpected tool'
+    actions = [i['arguments'] for i in calls if i.get('status') == 'completed']
+    urls = set()
+    searched = False
+    for args in actions:
+        if args['action'] == 'search':
+            searched = True
+        elif searched and args['action'] == 'open':
+            urls.add(args['url'])
+        elif args['action'] == 'find' and args['url'] in urls and args['url'].startswith('https://kubernetes.io/'):
+            break
+    else:
+        raise AssertionError(f"Expected search, open and find via Moli, got {[a['action'] for a in actions]}")
+    answer = ' '.join(i.get('text', '') for i in items if i.get('type') == 'agent_message')
+    assert '1mib' in answer.lower().replace(' ', ''), 'No size limit in answer'
+    print('Codex moli.web search → open → find OK', flush=True)
 
 
 def read_native(call, client):
@@ -70,6 +83,8 @@ def exercise(root, clients):
     env['PATH'] = os.pathsep.join(p for p in os.get_exec_path() if p and
                                   not Path(p).resolve().as_posix().endswith(('/.moli-web', '/.moli-web/shims')))
     if 'codex' in clients:
+        if 'claude' not in clients:
+            env.pop('OPENAI_API_KEY', None)
         auth = Path(os.getenv('CODEX_HOME', Path.home() / '.codex')) / 'auth.json'
         (home / '.codex').mkdir(mode=0o700)
         (home / '.codex/config.toml').write_text('web_search = "live"\n')
