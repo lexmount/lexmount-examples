@@ -162,7 +162,7 @@ class URLOnly(unittest.TestCase):
         with self.assertRaises(ValueError):
             score([], tasks, contract)
 
-    def test_installer_and_experiment_offer_the_same_search_and_reader(self):
+    def test_url_only_experiment_matches_reader_only_installation(self):
         import json
         import os
         import subprocess
@@ -185,6 +185,7 @@ class URLOnly(unittest.TestCase):
                 HOME=directory,
                 PATH=directory + ":" + os.environ["PATH"],
                 MOLI_OPENAI_API_KEY="sk-proj-DO-NOT-PERSIST",
+                MOLI_SEARCH_PROVIDER="off",
                 CODEX_HOME=str(home / ".codex"),
                 MOLI_BINARY=moli,
             )
@@ -200,6 +201,7 @@ class URLOnly(unittest.TestCase):
             installed = tomllib.loads((home / ".codex/config.toml").read_text())
             server = installed["mcp_servers"]["moli"]
             with (
+                patch.dict(os.environ, env),
                 patch("children.subprocess.Popen") as popen,
                 patch("children.threading.Thread"),
             ):
@@ -217,6 +219,7 @@ class URLOnly(unittest.TestCase):
             self.assertEqual(
                 cfg["mcp_servers.moli.omit_tools_from"], server["omit_tools_from"]
             )
+            self.assertEqual(cfg["mcp_servers.moli.env.MOLI_SEARCH_PROVIDER"], server["env"]["MOLI_SEARCH_PROVIDER"])
             self.assertEqual(cfg["mcp_servers.moli.env_vars"], server["env_vars"])
             self.assertFalse(cfg["features.shell_tool"])
             self.assertTrue(cfg["features.multi_agent_v2"])

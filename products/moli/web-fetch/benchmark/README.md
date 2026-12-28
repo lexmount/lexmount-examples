@@ -20,7 +20,7 @@ OFFLINE=1 ./pages.sh 811 results/pages
 uv run page_report.py --bundle ~/Downloads/pages.zip --out results/review
 ```
 
-Open `report.html` for six results overall and by category. The subdirectories contain per-question verdicts, tool actions and raw answers. The process and child runs use the same assigned-URL prompt. Process runs use ephemeral Codex homes and include startup time. Child runs use a fresh thread per question and list the parent’s tokens separately. Both Codex modes offer search and disable the shell. Claude Code uses its own page-only prompt. Each parent delegates once to the built-in web-fetch agent, which can use only WebFetch. Credit requires returned page content and, for Moli, a successful backend receipt. Compare replacements within each pair.
+Open `report.html` for six results overall and by category. The subdirectories contain per-question verdicts, tool actions and raw answers. The process and child runs use the same assigned-URL prompt. Process runs use ephemeral Codex homes and include startup time. Child runs use a fresh thread per question and list the parent’s tokens separately. Both Codex modes disable the shell. The original run offered search on both sides and recorded zero searches. Claude Code uses its own page-only prompt. Each parent delegates once to the built-in web-fetch agent, which can use only WebFetch. Credit requires returned page content and, for Moli, a successful backend receipt. Compare replacements within each pair.
 
 ## Run only the Codex pair you need
 
@@ -31,14 +31,14 @@ uv run run.py --client codex --codex-control page --out results/process --limit 
 uv run page_runs.py --client codex --raw results/process/page --out results/audited
 ```
 
-For children, use the commands below. For OpenAI search, set `MOLI_OPENAI_API_KEY` to an official project key. To use Moli with DuckDuckGo instead, export `MOLI_SEARCH_PROVIDER=moli` before launching the benchmark. Opening a URL and finding text do not require a search key. Start with one question. The full run uses a separate directory.
+For children, use the commands below. For the separate search endpoint, export `MOLI_SEARCH_PROVIDER=openai` and set `MOLI_OPENAI_API_KEY` to an official project key. To use Moli with DuckDuckGo instead, export `MOLI_SEARCH_PROVIDER=moli` before launching the benchmark. Opening a URL and finding text do not require a search key. Start with one question. The full run uses a separate directory.
 
 ```sh
 uv run children.py --url-only --out results/page-smoke
 uv run children.py --url-only --limit 811 --jobs 8 --out results/page
 ```
 
-Each side gets the same URL, question, schema and instructions. Open only that URL, repeat reads or find text within the page as needed, and return null if the answer is unavailable. Shell access is disabled. The native side keeps live web access. The Moli side uses the installer's MCP server with one `web` tool for open, find and search. Search remains available to test whether the model follows the instruction.
+Each side gets the same URL, question, schema and instructions. Open only that URL, repeat reads or find text within the page as needed, and return null if the answer is unavailable. Shell access is disabled. The native side keeps live web access. The Moli side uses the installer's MCP server with one `web` tool for open and find. To match the original availability of search, opt into openai as described above.
 
 The scorer records two outcomes. `matched` checks the submitted JSON against the pinned answers. `ok` also requires a positive line count from the native reader on a response without a known error or bot-check title or nonempty page text from Moli. The native trace exposes line counts rather than the full text. Neither signal proves that every field appears on the page. Automatic redirects inside a read are allowed. An explicit request for another URL, a search, a command, an unknown action, or a native find before the page was opened disqualifies that answer. A Moli find reads the URL itself. A native find without a URL is accepted only after opening the assigned page. Each question stays in the denominator on both sides. Only incomplete dispatches are retried.
 

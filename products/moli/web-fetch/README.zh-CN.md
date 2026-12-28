@@ -4,7 +4,7 @@
 
 **安装**　把这句话交给你正在使用的 Agent。
 
-> 请从 https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh 下载安装脚本，补齐 Node.js 18+ 和 curl，运行 sh moli-web-fetch.sh 为当前用户安装 Moli，检查当前宿主是否已接入，按 https://github.com/lexmount/lexmount-examples/tree/main/moli-web-fetch/README.zh-CN.md 完成必要的工具配置，再用 probe 生成的网址实际读取一次并用 proof 核对回执，告诉我原生读取是否仍可用。
+> 请从 https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh 下载安装脚本，补齐 Node.js 18+ 和 curl，运行 sh moli-web-fetch.sh 为当前用户安装 Moli，检查当前宿主是否已接入，按 https://github.com/lexmount/lexmount-examples/tree/main/products/moli/web-fetch/README.zh-CN.md 完成必要的工具配置，再用 probe 生成的网址实际读取一次并用 proof 核对回执，告诉我原生读取是否仍可用。
 
 **恢复**
 
@@ -26,7 +26,7 @@ macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型�
 
 ## 接入其他 Agent
 
-安装器会生成 `~/.moli-web/mcp.json`，其中的 `moli` 服务通过标准输入输出提供一个 `web` 工具，支持打开、页内查找和搜索。不需要 Skill、插件、Claude Code 或 Codex。
+安装器会生成 `~/.moli-web/mcp.json`，其中的 `moli` 服务通过标准输入输出提供一个 `web` 工具，默认支持打开和页内查找。不需要 Skill、插件、Claude Code 或 Codex。
 
 - 默认安装会检查 [WorkBuddy](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide) 的 `~/.workbuddy/` 和 [Antigravity](https://antigravity.google/docs/mcp/) 的 `~/.gemini/config/`。已有目录时分别注册到 `mcp.json` 和 `mcp_config.json`。若有同名服务，安装器会停止并保留原配置。
 - 其他采用 `mcpServers` 的宿主，可用下方第一条命令指定实际的严格 JSON 配置路径。只需要生成配置时用第二条。不支持 MCP 但能运行命令的工具可直接用第三条。三种方式任选其一。
@@ -45,6 +45,13 @@ node ~/.moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
 
 [按需运行安装、读取和卸载回归](regression/README.md)
 
+### WorkBuddy 和 Antigravity
+
+- **WorkBuddy 5.13.2**　重启后打开「专家·技能·连接器 → 连接器 → 自定义连接器」，核对命令，首次信任并启用 moli，再建任务。实测 Hy4.1 flash 普通提问选了 WebFetch，指定「用 moli 的 web 打开这个网址」后才拿到回执。
+- **Antigravity CLI**　运行 `agy login`，再用 `agy mcp list` 确认 moli 已启用。列表只证明服务已注册。用下面的回归命令检查实际读取。
+
+在案例目录按需运行 `python3 regression/host.py workbuddy` 或 `python3 regression/host.py antigravity`。
+
 ## 确认这次读网页用了 Moli
 
 若使用 Claude Code 或 Codex，重启客户端，在实际项目的新终端执行下面两条命令。每个已接入的 CLI会用唯一标识读取一次 example.com，消耗少量模型额度。旧回执无法通过验证。
@@ -60,21 +67,19 @@ node ~/.moli-web/setup.mjs logs
 
 | 入口 | 生效条件和排查方法 |
 | --- | --- |
-| Codex | 安装器在当前 `CODEX_HOME` 中关闭原生 `web_search`，将 Moli MCP 设为必需。验证会读取当前目录的实际配置。若原生工具仍开启，检查项目的 `.codex/config.toml`、配置档和启动参数。 |
+| Codex | 保留已有的搜索设置，注册必需的 Moli 服务。在实际项目中运行验证，检查配置档、启动参数和项目设置是否覆盖用户配置。 |
 | Claude Code | 安装器把通用启动器放到 Bash 和 Zsh 的 PATH 前面。它同时传入 `CLAUDE_CODE_WEBFETCH_MCP_TOOL` 和 `--mcp-config`。用 `command -v claude` 检查，路径应为 `~/.moli-web/shims/claude`。此变量未公开承诺兼容，升级后请复验。 |
 | VS Code 中的 Claude Code | 安装器会为已有的默认用户目录配置启动器。其他配置档需将 `claudeCode.claudeProcessWrapper` 指向 `~/.moli-web/claude-vscode` 的绝对路径，重新加载窗口，在扩展里实际读一页并核对日志。 |
 
-Claude Code 继续用自身的 WebFetch 处理 Markdown，WebSearch 保持原样。Codex 的同一个 `web` 工具提供 `open`、`find`、`search`。前两项直接用 Moli，无需搜索密钥。页面内查找不发起网络搜索。
+Claude Code 继续用自身的 WebFetch 处理 Markdown，WebSearch 保持原样。
 
 **无需安装 Skill 或插件。** 从新终端启动的脚本和其他程序，只要通过继承的 PATH 查找 `claude`，就能使用同一入口。若宿主自带 Claude 二进制或直接指定了路径，请将它的 Claude 可执行文件设为 `~/.moli-web/shims/claude` 的绝对路径。无法修改启动方式的宿主不在覆盖范围内。VS Code 扩展有自己的二进制，所以安装器单独处理它。接入后，模型仍会自行决定是否需要读网页。
 
-默认搜索由 Moli 读取 DuckDuckGo，无需额外密钥，可能受到限流。安装器不会读取 Codex 登录令牌。要改用 OpenAI 独立搜索接口，可在启动前指定有权限的项目密钥。该接口仍在试用阶段，可能另收费。
+## 搜索由谁处理
 
-```sh
-MOLI_OPENAI_API_KEY="$OPENAI_API_KEY" codex
-```
+默认保留 Codex 原有的搜索设置，包括用户自己关闭搜索的情况。用 ChatGPT 登录的 Codex 沿用原套餐，无需另配 API 密钥。Moli 只提供打开网页和页内查找。实测 Codex 0.172.0 两次指定网址都调用了 Moli，关键词查询走原生搜索。Codex 把搜索和读页放在同一个原生工具里，保留搜索时仍可能选中原生读页。要确认某次读取，请看回执。
 
-已配置专用密钥时会沿用 OpenAI。显式设置 `MOLI_SEARCH_PROVIDER=moli` 或 `openai` 优先。搜索失败时不自动切换服务。集成本身不额外启动模型，当前模型仍要处理工具返回的内容。
+从 0.2.0 升级时重新运行安装器。安装时可选 `MOLI_SEARCH_PROVIDER=off` 关闭 Codex 原生网页工具和 Moli 搜索，或用 `moli` 让 Moli 读取 DuckDuckGo 结果。另一个选项 `openai` 调用独立的试验接口，需在启动客户端时提供有权限的 `MOLI_OPENAI_API_KEY`，可能另收费。单独设置密钥不会开启它。其他宿主的原生工具由宿主管理。
 
 ## 八类网页实测
 

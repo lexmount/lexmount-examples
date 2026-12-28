@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // MCP server (stdio, no dependencies): reads web pages with a local Moli browser.
 //   --tools fetch          Claude Code: WebFetch calls it for the page and keeps its own paging.
-//   --tools web   Any stdio MCP host: one tool for open, find and search.
+//   --tools web   Any stdio MCP host: open and find, with optional keyword search.
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -11,7 +11,8 @@ import { join, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MOLI = process.env.MOLI_BINARY || 'moli';
-const SEARCH = process.env.MOLI_SEARCH_PROVIDER || (process.env.MOLI_OPENAI_API_KEY ? 'openai' : 'moli');
+const SEARCH = process.env.MOLI_SEARCH_PROVIDER || 'native';
+const externalSearch = SEARCH === 'moli' || SEARCH === 'openai';
 const searchKey = process.env.MOLI_OPENAI_API_KEY;
 const PAGE_CHARS = 20000;
 const CACHE_MS = 15 * 60 * 1000;
@@ -151,6 +152,7 @@ const searchLabels = new Map([['openai', 'OpenAI Web Search'], ['moli', 'Moli We
 
 async function web(a) {
   if (a.action === 'search') {
+    if (!externalSearch) throw new Error('Search is not provided by this reader. Use the host search if enabled. Set MOLI_SEARCH_PROVIDER at install time to opt in.');
     if (typeof a.query !== 'string' || !a.query.trim() || a.url || a.find || supplied(a.offset))
       throw new Error('Search requires a query only.');
     if (SEARCH === 'openai') return searchOpenAI(a.query.trim(), searchKey);
@@ -171,13 +173,14 @@ function toolList(unified) {
   const url = { type: 'string', description: 'Full http(s) address of the page' };
   if (!unified) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
     inputSchema: { type: 'object', properties: { url }, required: ['url'] }, annotations: readOnly, _meta: { 'anthropic/maxResultSizeChars': 500000 } }];
-  return [{ name: 'web', title: 'Moli Web', description: 'Open a supplied URL directly, find text within a URL, or search the web by keyword. No search is needed for a supplied page. Use offset to continue a long page.',
+  return [{ name: 'web', title: 'Moli Web', description: 'Use this browser for every URL open and find, including JavaScript pages and URLs from search results. Use offset to continue a long page.' +
+    (externalSearch ? ' Search the web by keyword only when needed.' : ' Use the host search tool for keyword queries only.'),
     inputSchema: { type: 'object', properties: {
-      action: { type: 'string', enum: ['open', 'find', 'search'] }, url,
+      action: { type: 'string', enum: externalSearch ? ['open', 'find', 'search'] : ['open', 'find'] }, url,
       find: { type: 'string', description: 'Text to locate on the page (find only)' },
       offset: { type: 'integer', minimum: 0, description: 'Character offset for open or find' },
-      query: { type: 'string', description: 'Keywords for search only' },
-    }, required: ['action'], additionalProperties: false }, annotations: readOnly }];
+      ...(externalSearch ? {query: { type: 'string', description: 'Keywords for search only' }} : {}),
+    }, required: externalSearch ? ['action'] : ['action', 'url'], additionalProperties: false }, annotations: readOnly }];
 }
 
 async function main() {
@@ -187,7 +190,9 @@ async function main() {
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.id === undefined) continue;
     const ok = (result) => send({ jsonrpc: '2.0', id: m.id, result });
-    if (m.method === 'initialize') ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'moli', version: '0.2.0' } });
+    if (m.method === 'initialize') ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
+      ...(unified && !externalSearch ? { instructions: 'Use moli web for all page reads (open and find). Reserve native web tools for keyword search only.' } : {}),
+      serverInfo: { name: 'moli', version: '0.3.0' } });
     else if (m.method === 'ping') ok({});
     else if (m.method === 'tools/list') ok({ tools: toolList(unified) });
     else if (m.method === 'tools/call') (async () => {

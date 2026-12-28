@@ -19,10 +19,10 @@ import { spawnSync as runSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const spawnSync = (cmd, args, opts) => runSync(cmd, args, { timeout: 15000, killSignal: 'SIGKILL', ...opts });
-function fixture(t) {
+function fixture(t, options = {}) {
   const home = mkdtempSync(join(tmpdir(), 'new user '));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const env = { HOME: home, SHELL: '/bin/zsh', PATH: home + ':' + process.env.PATH };
+  const env = { ...options, HOME: home, SHELL: '/bin/zsh', PATH: home + ':' + process.env.PATH };
   for (const name of ['codex', 'claude', 'moli'])
     writeFileSync(join(home, name), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
   const vs = join(home, process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Code/User');
@@ -214,6 +214,7 @@ test('Codex restores comments, CRLF and missing final newline through reinstall'
     assert.equal(run('install', '--client', 'codex').status, 0);
     const current = readFileSync(config, 'utf8');
     assert.ok(current.startsWith('# web_search = "live"\r\n'));
+    assert.ok(current.includes('\nweb_search = "live"\r\n'));
     assert.equal(current.match(/^web_search/gm).length, 1);
   }
   assert.equal(run('uninstall').status, 0);
@@ -322,7 +323,7 @@ if(process.argv[2]==='app-server'){
     if(id===1)return console.log(JSON.stringify({id,result:{}}));
     if(method!=='config/read'||params?.cwd!==process.cwd())process.exit(2);
     const local=params.cwd+'/.codex/config.toml';
-    const web_search=fs.existsSync(local) && local!==fs.realpathSync(process.env.HOME)+'/.codex/config.toml'?JSON.parse(fs.readFileSync(local,'utf8').split('=')[1]):get('web_search');
+    const web_search=fs.existsSync(local) && local!==fs.realpathSync(process.env.HOME)+'/.codex/config.toml'?JSON.parse(fs.readFileSync(local,'utf8').split('=')[1]):text.includes('web_search = ')?get('web_search'):'cached';
     const override=JSON.parse(process.env.TEST_SERVER_OVERRIDE||'{}');
     const mcp_servers=override===null?{}:{moli:{...moli,...override}};
     console.log(JSON.stringify({id,result:{config:{web_search,mcp_servers}}}));
@@ -337,7 +338,7 @@ if(process.argv[2]==='app-server'){
   );
 }
 test('verify requires a matching call and native web disabled for the current project', (t) => {
-  const { home, run, config } = fixture(t);
+  const { home, run, config } = fixture(t, {MOLI_SEARCH_PROVIDER:'off'});
   assert.equal(run('install', '--client', 'codex').status, 0);
   configuredCodex(home);
   const check = run('verify');
@@ -466,7 +467,7 @@ test('a failed upgrade preserves launcher permissions', (t) => {
   assert.equal(statSync(launcher).mode & 0o777, 0o755);
 });
 test('never overwrite an editor override or restore web_search into a TOML table', (t) => {
-  const { home, run, settings, config } = fixture(t);
+  const { home, run, settings, config } = fixture(t, {MOLI_SEARCH_PROVIDER:'off'});
   mkdirSync(join(home, '.codex'));
   writeFileSync(config, 'web_search = "live"\n[features]\n');
   assert.equal(run('install').status, 0);
@@ -553,4 +554,23 @@ test('an interrupted PATH launcher installation leaves the original CLI usable a
   const retry = run('install');
   assert.equal(retry.status, 0, retry.stderr);
   assert.equal(run('uninstall').status, 0);
+});
+test('switching back to native restores the original search policy, even when absent', (t) => {
+  for (const policy of ['', 'web_search = "disabled"\n', 'web_search = "live"\n']) {
+    const {home, config, run} = fixture(t);
+    mkdirSync(join(home, '.codex'));
+    const old = policy + '[features]\n';
+    writeFileSync(config, old);
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install', '--client', 'codex'], {
+      cwd: home, env: { HOME: home, PATH: home + ':' + process.env.PATH, MOLI_SEARCH_PROVIDER: 'moli' },
+    });
+    assert.equal(r.status, 0);
+    assert.match(readFileSync(config, 'utf8'), /web_search = "disabled"/);
+    assert.equal(run('install', '--client', 'codex').status, 0);
+    const current = readFileSync(config, 'utf8');
+    assert.ok(current.startsWith(old));
+    assert.doesNotMatch(current, /MOLI_OPENAI_API_KEY/);
+    assert.equal(run('uninstall').status, 0);
+    assert.equal(readFileSync(config, 'utf8'), old);
+  }
 });

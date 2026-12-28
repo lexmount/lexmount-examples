@@ -15,7 +15,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from run import MODEL, SERVER, digest, moli_action, private_codex_home
+from run import MODEL, SERVER, digest, moli_action, private_codex_home, reader_search
 from url_only import bundle, questions, trace
 
 PARENT = "gpt-6.3-astra"
@@ -48,7 +48,8 @@ class Dispatcher:
         if moli:
             config.update(
                 {
-                    "mcp_servers.moli.env_vars": ["MOLI_SEARCH_PROVIDER", "MOLI_OPENAI_API_KEY"],
+                    "mcp_servers.moli.env_vars": ["MOLI_OPENAI_API_KEY"] if reader_search() == "openai" else [],
+                    "mcp_servers.moli.env.MOLI_SEARCH_PROVIDER": reader_search(),
                     "mcp_servers.moli.command": "node",
                     "mcp_servers.moli.omit_tools_from": ["deferred"],
                     "mcp_servers.moli.args": [str(SERVER), "--tools", "web"],
@@ -366,7 +367,7 @@ def main():
             parent=PARENT,
             child=MODEL,
             batch=args.batch,
-            search=os.getenv("MOLI_SEARCH_PROVIDER") or ("openai" if os.getenv("MOLI_OPENAI_API_KEY") else "moli"),
+            search=reader_search(),
             server=digest(SERVER.read_bytes()),
             versions=[
                 subprocess.check_output([x, "--version"], text=True).strip()

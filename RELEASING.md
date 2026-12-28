@@ -14,7 +14,7 @@ make dist
 (cd dist && shasum -a 256 -c SHA256SUMS)
 ```
 
-Extract the archive, open moli-web-fetch/cases.html and test the standalone installer in a scratch project. Only a maintainer with release approval should create a tag and GitHub Release at that exact commit. Attach the three files listed below. Verify the downloaded checksums before announcing the release. Do not move published tags.
+Extract the archive, open products/moli/web-fetch/cases.html and test the standalone installer in a scratch project. Only a maintainer with release approval should create a tag and GitHub Release at that exact commit. Attach the three files listed below. Verify the downloaded checksums before announcing the release. Do not move published tags.
 
 解压后打开案例页，在临时项目里测试独立脚本。获准发布的维护者在同一提交上创建标签和 GitHub Release，附上下列三个文件，下载复核后再公告。已发布的标签不得移动。
 

@@ -27,7 +27,7 @@ test('a downloaded installer works without the repo, leaves independent receipts
   const config = JSON.parse(readFileSync(join(dir,'claude-mcp.json'))).mcpServers.moli;
   const codex = readFileSync(join(env.CODEX_HOME,'config.toml'),'utf8');
   const ccPath = config.env.MOLI_WEB_STATUS;
-  const cxPath = JSON.parse(codex.match(/MOLI_WEB_STATUS = (".*?") }/)[1]);
+  const cxPath = JSON.parse(codex.match(/MOLI_WEB_STATUS = (".*?")/)[1]);
   assert.notEqual(ccPath,cxPath);
   for (const [path,tools] of [[ccPath,'fetch'],[cxPath,'web']]) {
     env.MOLI_WEB_STATUS=path;

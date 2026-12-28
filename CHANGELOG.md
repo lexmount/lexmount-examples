@@ -1,5 +1,12 @@
 # Changelog · 版本记录
 
+## 0.3.0 — 2026-12-28
+
+- Browse examples by product. The local reader now lives in `products/moli/web-fetch/`. The standalone installer keeps its filename.
+- Codex keeps its own search settings by default. Reinstall to switch from 0.2.0. WorkBuddy and Antigravity have an optional live check.
+- 案例按产品分类。Moli 读网页的案例移至 `products/moli/web-fetch/`，独立安装包名称不变。
+- Codex 默认保留原搜索设置。0.2.0 用户重新安装即可切换。新增 WorkBuddy 和 Antigravity 按需实测步骤。
+
 ## 0.2.0 — 2026-12-28
 
 - Read pages from a shell or any stdio MCP client. Register Moli in an existing host configuration and verify individual calls with a fresh URL.

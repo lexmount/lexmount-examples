@@ -33,6 +33,13 @@ DISPATCH = ('For each request, call Agent once with description="Read page", '
 CLIENTS = ("codex", "claude")
 
 
+def reader_search():
+    provider = os.getenv("MOLI_SEARCH_PROVIDER") or "off"
+    if provider not in ("off", "openai", "moli"):
+        raise ValueError("Benchmark search must be off, openai or moli")
+    return provider
+
+
 def digest(b):
     return hashlib.sha256(b).hexdigest()
 
@@ -116,8 +123,8 @@ def command(client, arm, binary, log, control=None):
         if moli:
             args = json.dumps([str(SERVER), "--tools", "web"])
             cmd += ["-c", 'mcp_servers.moli.command="node"', "-c", f"mcp_servers.moli.args={args}",
-                    "-c", 'mcp_servers.moli.env_vars=["MOLI_SEARCH_PROVIDER","MOLI_OPENAI_API_KEY"]',
-                    "-c", f"mcp_servers.moli.env={{MOLI_BINARY={json.dumps(binary)}}}",
+                    "-c", 'mcp_servers.moli.env_vars=' + ('["MOLI_OPENAI_API_KEY"]' if reader_search() == "openai" else "[]"),
+                    "-c", f"mcp_servers.moli.env={{MOLI_BINARY={json.dumps(binary)},MOLI_SEARCH_PROVIDER={json.dumps(reader_search())}}}",
                     "-c", 'mcp_servers.moli.omit_tools_from=["deferred"]']
     else:
         env.update(CLAUDE_CODE_WEB_FETCH_AGENT="1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1",
@@ -278,7 +285,7 @@ def main():
                 parser.error("Set MOLI_BINARY to a Moli executable")
             versions = {x: subprocess.check_output([x, "--version"], text=True).strip()
                         for x in [client, "node", binary]}
-            config = dict(search=os.getenv("MOLI_SEARCH_PROVIDER") or ("openai" if os.getenv("MOLI_OPENAI_API_KEY") else "moli"), control=args.codex_control, versions=versions, model=MODEL, server=digest(SERVER.read_bytes()),
+            config = dict(search=reader_search(), control=args.codex_control, versions=versions, model=MODEL, server=digest(SERVER.read_bytes()),
                           runner=digest(Path(__file__).read_bytes()), dataset=DATA_HASH, scorer=SCORER_HASH)
             manifest = out / (client + "-config.json")
             if manifest.exists() and json.loads(manifest.read_text()) != config:

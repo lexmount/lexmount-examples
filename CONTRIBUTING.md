@@ -1,8 +1,12 @@
 # Contributing · 参与贡献
 
-Start with a task someone can repeat. For a new example, open an issue with the input, expected result, dependencies, cost and cleanup steps. Check the [security policy](SECURITY.md) before sharing logs.
+Choose the product a reader will use. For example, a local page reader belongs under `products/moli/web-fetch/`. A call to the hosted Web Fetch API belongs under `products/web-fetch/<task>/`. Use lowercase names with hyphens. For a new product, add its two index pages in the same PR.
 
-新增示例前，请先在议题里说明谁会用、输入什么、预期结果、依赖和费用，以及如何恢复原状。分享日志前请阅读[安全说明](SECURITY.md)。
+按读者实际使用的产品归类。本地用 Moli 读网页放在 `products/moli/web-fetch/`，调用云端 Web Fetch API 放在 `products/web-fetch/<任务>/`。目录名用小写英文和连字符。新增产品时一并补上中英文产品目录。
+
+1. Add `README.md` and `README.zh-CN.md` under the task. Include one runnable command, expected output, credentials and cost, and cleanup. 在案例目录写中英文说明，给出可运行的命令、预期结果、账号要求、费用和清理步骤。
+2. Link both translations from the product and repository indexes. 更新产品目录和仓库首页的中英文链接。
+3. Use public inputs. Follow the [security policy](SECURITY.md) for credentials and logs. 只用公开样例，按安全说明处理密钥和日志。
 
 ## Local checks · 本地检查
 
@@ -15,9 +19,9 @@ make check
 git diff --check
 ```
 
-If needed, select Python with `make check PYTHON=python3.11`. For live runs, follow the [benchmark guide](moli-web-fetch/benchmark/). Check the cost before you run the full set.
+If needed, select Python with `make check PYTHON=python3.11`. For live runs, follow the [benchmark guide](products/moli/web-fetch/benchmark/). Check the cost before you run the full set.
 
-如有多个 Python 版本，可用 `make check PYTHON=python3.11`。实跑请先看[评测指南](moli-web-fetch/benchmark/README.zh-CN.md)，确认预算后再跑全量。
+如有多个 Python 版本，可用 `make check PYTHON=python3.11`。实跑请先看[评测指南](products/moli/web-fetch/benchmark/README.zh-CN.md)，确认预算后再跑全量。
 
 ## Pull requests · 提交改动
 
