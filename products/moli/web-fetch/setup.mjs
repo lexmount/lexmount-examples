@@ -200,26 +200,30 @@ ${end}
   }
 }
 const searchBlock = begin + '\nweb_search = "disabled"\n' + end + '\n';
+const provider = process.env.MOLI_SEARCH_PROVIDER || 'native';
+const native = provider === 'native';
 function originalConfig() {
   const raw = read(config);
   if (!raw.includes(begin) && !raw.includes(end) && !existsSync(state)) return raw;
   const text = raw.replaceAll('\r\n', '\n');
   const prev = JSON.parse(read(state) || '{}');
   const blocks = [...text.matchAll(/^# >>> moli-web-fetch >>>\n[\s\S]*?^# <<< moli-web-fetch <<<\n/gm)];
-  const server = blocks[1]?.[0];
+  const count = prev.native ? 1 : 2;
+  const last = blocks[count - 1];
+  const server = last?.[0];
   if (
     !existsSync(state) ||
-    blocks.length !== 2 ||
-    text.split(begin).length !== 3 ||
-    text.split(end).length !== 3 ||
-    blocks[0][0] !== searchBlock ||
-    /^\s*\[/m.test(text.slice(0, blocks[0].index)) ||
+    blocks.length !== count ||
+    text.split(begin).length !== count + 1 ||
+    text.split(end).length !== count + 1 ||
+    (!prev.native && (blocks[0][0] !== searchBlock ||
+    /^\s*\[/m.test(text.slice(0, blocks[0].index)))) ||
     !server.startsWith(begin + '\n[mcp_servers.moli]\n') ||
     (prev.server && server !== prev.server)
   )
     throw Error('Check modified Moli blocks in ' + config);
-  let restored = text.slice(0, blocks[1].index) + text.slice(blocks[1].index + server.length);
-  restored =
+  let restored = text.slice(0, last.index) + text.slice(last.index + server.length);
+  if (!prev.native) restored =
     restored.slice(0, blocks[0].index) +
     (prev.web_search ? prev.web_search + '\n' : '') +
     restored.slice(blocks[0].index + searchBlock.length);
@@ -237,14 +241,15 @@ function codexOff() {
 function codexOn(moli) {
   if (project) {
     const options = {
-      web_search: 'disabled',
+      ...(native ? {} : {web_search: 'disabled'}),
       'mcp_servers.moli.command': 'node',
       'mcp_servers.moli.args': [join(DIR, 'server.mjs'), '--tools', 'web'],
       'mcp_servers.moli.required': true,
       'mcp_servers.moli.omit_tools_from': ['deferred'],
       'mcp_servers.moli.env.MOLI_BINARY': moli,
       'mcp_servers.moli.env.MOLI_WEB_STATUS': CX,
-      'mcp_servers.moli.env_vars': ['MOLI_SEARCH_PROVIDER', 'MOLI_OPENAI_API_KEY'],
+      'mcp_servers.moli.env.MOLI_SEARCH_PROVIDER': provider,
+      'mcp_servers.moli.env_vars': provider === 'openai' ? ['MOLI_OPENAI_API_KEY'] : [],
     };
     const flags = Object.entries(options)
       .map(([k, v]) => '-c ' + quote(k + '=' + q(v)))
@@ -259,28 +264,32 @@ function codexOn(moli) {
   const raw = originalConfig();
   const text = raw.replaceAll('\r\n', '\n');
   const line = text.split(/^\s*\[/m)[0].match(/^[ \t]*web_search[ \t]*=.*$/m);
-  const body = line
-    ? text.slice(0, line.index) + searchBlock.slice(0, -1) + text.slice(line.index + line[0].length)
-    : searchBlock + text;
+  let body = text;
+  if (!native) {
+    body = line
+      ? text.slice(0, line.index) + searchBlock.slice(0, -1) + text.slice(line.index + line[0].length)
+      : searchBlock + text;
+  }
   const server = `${begin}
 [mcp_servers.moli]
 required = true
 command = ${q(node)}
 args = [${q(join(DIR, 'server.mjs'))}, "--tools", "web"]
-env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)} }
-env_vars = ["MOLI_SEARCH_PROVIDER", "MOLI_OPENAI_API_KEY"]
+env = { MOLI_BINARY = ${q(moli)}, MOLI_WEB_STATUS = ${q(CX)}, MOLI_SEARCH_PROVIDER = ${q(provider)} }
+env_vars = ${q(provider === "openai" ? ["MOLI_OPENAI_API_KEY"] : [])}
 omit_tools_from = ["deferred"]
 ${end}\n`;
   save(
     state,
     q({
+      native,
       web_search: line?.[0],
       created: existsSync(state) ? JSON.parse(read(state)).created : !existsSync(config),
       server,
       noNewline: !!raw && !raw.endsWith('\n'),
     }),
   );
-  const next = body + (body.endsWith('\n') ? '' : '\n') + server;
+  const next = body + (!body || body.endsWith('\n') ? '' : '\n') + server;
   save(config, raw.includes('\r\n') ? next.replaceAll('\n', '\r\n') : next);
 }
 const manifest = join(DIR, 'install.json');
@@ -289,11 +298,13 @@ const previous = JSON.parse(read(manifest) || '{}');
 const portable = join(DIR, 'mcp.json');
 const mcpReceipt = join(DIR, 'mcp-last.json');
 const hosts = project ? [] : previous.hosts || [];
-function entry(binary) {
+function entry(binary, mode) {
+  const env = { MOLI_BINARY: binary, MOLI_WEB_STATUS: mcpReceipt };
+  if (mode !== undefined) env.MOLI_SEARCH_PROVIDER = mode;
   return {
     command: node,
     args: [join(DIR, 'server.mjs'), '--tools', 'web'],
-    env: { MOLI_BINARY: binary, MOLI_WEB_STATUS: mcpReceipt },
+    env,
   };
 }
 const object = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -381,7 +392,7 @@ function restoreHost({ file, spec, created, addedMap }) {
 }
 function portableRead(url, offset = 0) {
   const server = JSON.parse(read(portable)).mcpServers.moli;
-  const expected = entry(server.env.MOLI_BINARY);
+  const expected = entry(server.env.MOLI_BINARY, previous.readerSearch);
   if (!isDeepStrictEqual(server, expected)) throw Error('Check ' + portable);
   const request = {
     jsonrpc: '2.0',
@@ -501,12 +512,15 @@ async function checkCodex(cli) {
       if (msg.id !== 2) continue;
       const effective = msg.result?.config,
         server = effective?.mcp_servers?.moli;
-      if (effective?.web_search !== 'disabled')
+      if (previous.codexSearch === 'native')
+        console.log('Codex native web:', effective?.web_search ?? 'client default', '(native page tools may also be available)');
+      else if (effective?.web_search !== 'disabled')
         throw Error(
           'Native web is not disabled here. Check the project, profile and managed web_search settings.',
         );
       if (
         !server?.enabled ||
+        server.env?.MOLI_SEARCH_PROVIDER !== previous.codexSearch ||
         !server.required ||
         server.env?.MOLI_WEB_STATUS !== CX ||
         q(server.args) !== q([join(DIR, 'server.mjs'), '--tools', 'web'])
@@ -687,6 +701,7 @@ async function install(client) {
   }
 }
 async function configure(client) {
+  if (!['native', 'off', 'openai', 'moli'].includes(provider)) throw Error('Invalid MOLI_SEARCH_PROVIDER');
   const cx = client === 'codex' || (client === 'both' && has('codex'));
   const cc = client === 'claude' || (client === 'both' && has('claude'));
   if ((cx && !has('codex')) || (cc && !has('claude'))) throw Error('Requested CLI not found on PATH.');
@@ -731,7 +746,7 @@ async function configure(client) {
   } finally {
     if (stage) rmSync(stage, { force: true, recursive: true });
   }
-  const spec = entry(process.env.MOLI_BINARY);
+  const spec = entry(process.env.MOLI_BINARY, provider);
   const targets = new Set(hosts.map((h) => h.file));
   if (!project && client === 'both') {
     for (const file of [join(HOME, '.workbuddy/mcp.json'), join(HOME, '.gemini/config/mcp_config.json')])
@@ -757,6 +772,8 @@ async function configure(client) {
       manifest,
       q({
         ...previous,
+        readerSearch: provider,
+        codexSearch: cx ? provider : previous.codexSearch,
         hosts: plans.map((p) => p.record),
         created,
         shim: (!project && cc) || previous.shim,
@@ -807,7 +824,7 @@ else if (action === 'proof' && /^[a-f0-9-]{36}$/.test(arg) && !value) {
         r.check === arg &&
         r.ok &&
         ['WebFetch', 'open'].includes(r.action) &&
-        Date.now() - Date.parse(r.at) < 600000,
+        Date.parse(r.at) <= Date.now() && Date.now() - Date.parse(r.at) < 600000,
     );
   if (!hit) throw Error('No successful read for this ID within ten minutes.');
   console.log('Moli Web Fetch OK', hit.at, hit.ms + ' ms', hit.check);

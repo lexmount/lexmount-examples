@@ -27,3 +27,20 @@ Pass a single name to test just one client. Each selected CLI makes live request
 Both native reads must return the first quote author from the same page. With Moli installed, each CLI must leave a new matching receipt. A missing receipt, a failed read or an unexpected setting after uninstall fails the run. The temporary home is removed on exit.
 
 安装前、卸载后，原生工具都必须打开同一网页并读出第一条引文的作者。接入期间，每个客户端必须留下匹配本次请求的新回执。回执缺失、读取失败、配置未恢复都会报错。脚本退出时清理临时用户目录。
+
+## WorkBuddy / Antigravity
+
+Use the [user install](../README.md) in a clean test account. Sign in and enable the connector. Run each command separately. The CLI uses your active plan. WorkBuddy needs a new desktop task. Each check requires a fresh matching read within ten minutes. A failed natural check with a passing explicit check means the host can use Moli but chose a different route or skipped the read.
+
+在干净的测试账号下按[用户安装说明](../README.zh-CN.md)接入，登录并启用连接器。逐条执行，客户端会使用当前账号的额度。WorkBuddy 需要手动新建任务。每次都要在十分钟内拿到匹配回执。若指定工具通过，普通提问失败，说明 Moli 可用，但这次没有通过它读到指定页面。
+
+```sh
+python3 host.py workbuddy
+python3 host.py workbuddy --natural
+python3 host.py antigravity
+python3 host.py antigravity --natural
+```
+
+Run `node ~/.moli-web/setup.mjs uninstall` in the test account. Restart the client and confirm the connector is gone and its original reader works again.
+
+最后在测试账号卸载并重启客户端，确认连接器已移除，原有网页工具恢复可用。

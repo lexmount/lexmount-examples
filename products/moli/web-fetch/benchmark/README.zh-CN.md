@@ -28,6 +28,6 @@ uv run page_report.py --bundle ~/Downloads/pages.zip --out results/review
 
 ## 计分和隔离
 
-每题给定网址，只允许反复读取和页内查找。自动重定向可接受，另开网址、搜索、执行命令或未知动作均不计分。原版需先打开再查找，Moli 的查找本身会读取网址。搜索工具在 Codex 两侧都可用，便于发现违规。旧版自由检索实验见[英文说明](README.md#historical-comparison-with-unrestricted-research)，两种分数不能混用。
+每题给定网址，只允许反复读取和页内查找。自动重定向可接受，另开网址、搜索、执行命令或未知动作均不计分。原版需先打开再查找，Moli 的查找本身会读取网址。新版复跑时 Moli 默认只提供打开和查找。要复现原评测的搜索选项，请按上文设置 openai。旧版自由检索实验见[英文说明](README.md#historical-comparison-with-unrestricted-research)，两种分数不能混用。
 
 Codex 进程每题使用临时配置目录。子代理每题新建线程，主代理用量单列。Claude Code 每题由主代理调用一次内置 web-fetch 子代理，只允许 WebFetch。答案符合预期 JSON 才算 matched，通过还要求读取证据。原版检查返回行数并排除已知错误和验证页，Moli 检查非空正文及后端回执。失败题保留在分母内。单独运行各组的命令见[分组指南](README.md#run-only-the-codex-pair-you-need)。

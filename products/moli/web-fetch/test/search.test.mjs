@@ -26,7 +26,7 @@ esac`, {mode:0o755});
   const input = requests.map((args,id)=>JSON.stringify({jsonrpc:'2.0',id,method:id?'tools/call':'tools/list',params:{name:'web',arguments:args}})).join('\n')+'\n';
   const LOG = join(dir,'calls');
   const child = spawnSync(process.execPath,[fileURLToPath(new URL('../server.mjs',import.meta.url)),'--tools','web'],
-    { input, env:{MOLI_BINARY:binary,PATH:dir,LOG,
+    { input, env:{MOLI_SEARCH_PROVIDER:"moli",MOLI_BINARY:binary,PATH:dir,LOG,
       OPENAI_API_KEY:'unrelated'} });
   assert.equal(child.status,0,child.stderr.toString());
   const rows = child.stdout.toString().trim().split('\n').map(JSON.parse).sort((a,b)=>a.id-b.id).map(r=>r.result);
@@ -71,4 +71,16 @@ test('search fails closed without a key or with an unknown provider', () => {
     assert.equal(result.isError, true);
     assert.match(result.content[0].text,provider !== 'openai' ? /MOLI_SEARCH_PROVIDER/ : /API_KEY/);
   }
+});
+
+test('a project key alone never enables reader search', () => {
+  const input = [ {method:'tools/list',id:1}, {method:'tools/call',id:2,params:{name:'web',arguments:{action:'search',query:'example'}}} ].map(x=>JSON.stringify(x)).join('\n')+'\n';
+  const r = spawnSync(process.execPath,[fileURLToPath(new URL('../server.mjs',import.meta.url)),'--tools','web'],
+    {input,encoding:'utf8',env:{MOLI_OPENAI_API_KEY:'unused'}});
+  const [list,call]=r.stdout.trim().split('\n').map(JSON.parse).sort((a,b)=>a.id-b.id);
+  const schema=list.result.tools[0].inputSchema.properties;
+  assert.deepEqual(schema.action.enum,['open','find']);
+  assert.ok(!schema.query);
+  assert.equal(call.result.isError,true);
+  assert.match(call.result.content[0].text,/not provided/);
 });

@@ -9,10 +9,19 @@ if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
 if not any(line.split()[:2] == ["##", version] for line in Path("CHANGELOG.md").read_text().splitlines()):
     raise SystemExit(f"Missing changelog entry for {version}")
 
-for base in (Path("."), Path("moli-web-fetch"), Path("moli-web-fetch/benchmark")):
+reader = Path("products/moli/web-fetch")
+products = sorted(p for p in Path("products").iterdir() if p.is_dir())
+cases = [p for product in products for p in product.iterdir() if p.is_dir() and not p.name.startswith(".")]
+for base in [Path("."), *products, *cases, reader / "benchmark"]:
     for name in ("README.md", "README.zh-CN.md"):
         if not (base / name).is_file():
             raise SystemExit(f"Missing {base / name}")
+        if base in products or base in cases:
+            for index in ([Path(name), base.parent / name] if base in cases else [Path(name)]):
+                rel = base.relative_to(index.parent)
+                target = str(rel) + ("/" if name == "README.md" else "/" + name)
+                if f"]({target})" not in index.read_text():
+                    raise SystemExit(f"{index}: missing case or product link {target}")
     for doc in base.glob("*.md"):
         for link in re.findall(r"\]\(([^)]+)\)", doc.read_text()):
             url = urlsplit(link)
@@ -21,7 +30,7 @@ for base in (Path("."), Path("moli-web-fetch"), Path("moli-web-fetch/benchmark")
 
 
 def metrics(name):
-    lines = Path("moli-web-fetch", name).read_text().splitlines()
+    lines = (reader / name).read_text().splitlines()
     return [line.split("|")[3:] for line in lines if re.match(r"^\| (Codex |Claude Code \|).* / 811 ", line)]
 
 
