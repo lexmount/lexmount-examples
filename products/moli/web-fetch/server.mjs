@@ -13,6 +13,11 @@ import { pathToFileURL } from 'node:url';
 const MOLI = process.env.MOLI_BINARY || 'moli';
 const openai = process.env.MOLI_SEARCH_PROVIDER === 'openai';
 const externalSearch = openai || process.env.MOLI_SEARCH_PROVIDER === 'moli';
+function searchInfo() {
+  if (openai) return { label: 'OpenAI Web Search', hint: ' Search OpenAI by keyword only when needed.' };
+  if (externalSearch) return { label: 'Moli Web Search', hint: ' Search DuckDuckGo by keyword only when needed.' };
+  return { label: 'Web Search', hint: ' Keyword search is disabled.' };
+}
 const PAGE_CHARS = 20000;
 const CACHE_MS = 15 * 60 * 1000;
 const CHALLENGE = /making sure you.{0,3}re not a bot|正在确认你是不是机器人|verifying visitor request|just a moment\.\.\.|checking your browser|verify you are human|complete the following challenge/i;
@@ -179,7 +184,7 @@ function toolList(unified) {
   if (!unified) return [{ name: 'web_fetch', title: 'Moli Web Fetch', description: 'Read a web page in a real browser and return it as Markdown.',
     inputSchema: { type: 'object', properties: { url }, required: ['url'] }, annotations: readOnly, _meta: { 'anthropic/maxResultSizeChars': 500000 } }];
   return [{ name: 'web', title: 'Moli Web Fetch', description: 'Use this browser for every URL open and find, including JavaScript pages and URLs from search results. Use offset to continue a long page.' +
-    (openai ? ' Search OpenAI by keyword only when needed.' : externalSearch ? ' Search DuckDuckGo by keyword only when needed.' : ' Keyword search is disabled.'),
+    searchInfo().hint,
     inputSchema: { type: 'object', properties: {
       action: { type: 'string', enum: externalSearch ? ['open', 'find', 'search'] : ['open', 'find'] }, url,
       find: { type: 'string', description: 'Text to locate on the page (find only)' },
@@ -203,7 +208,7 @@ async function main() {
     else if (m.method === 'tools/call') (async () => {
       const a = m.params?.arguments || {}, started = Date.now(); let text, isError = false;
       const provider = unified && a.action === 'search'
-        ? (openai ? 'OpenAI Web Search' : externalSearch ? 'Moli Web Search' : 'Web Search')
+        ? searchInfo().label
         : 'Moli Web Fetch';
       try {
         if (unified && m.params.name === 'web') text = await web(a);
