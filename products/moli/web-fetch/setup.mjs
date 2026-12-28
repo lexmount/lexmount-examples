@@ -242,8 +242,16 @@ function codexOff() {
   else save(config, restored);
   rmSync(state);
 }
-function searchLine(text) {
-  return text.split(/^\s*\[/m)[0].match(/^[ \t]*(?:web_search|"web_search"|'web_search')[ \t]*=.*$/m);
+function searchAssignment(text) {
+  const root = text.split(/^[ \t]*\[/m, 1)[0];
+  const key = root.match(/^[ \t]*(?:web_search|"web_search"|'web_search')[ \t]*=[ \t]*/m);
+  if (!key) return;
+  // TOML trims one newline immediately after a triple quote. Only replace a
+  // complete literal mode, keeping the entire assignment for uninstall.
+  const rest = root.slice(key.index + key[0].length);
+  const value = rest.match(/^(?:("""|''')(?:\r?\n)?([a-z]+)\1|(["'])([a-z]+)\3)[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)/);
+  if (!value) throw Error('Use a plain quoted web_search mode in ' + config + ' before installing.');
+  return { index: key.index, text: key[0] + value[0], mode: value[2] || value[4] };
 }
 async function codexProvider() {
   if (requested) return requested;
@@ -255,8 +263,7 @@ async function codexProvider() {
     // Codex returns null for the default. A missing response may hide a parent restriction.
     return [null, 'live', 'cached', 'indexed'].includes(effective?.web_search) ? 'moli' : 'off';
   }
-  const line = searchLine(originalConfig())?.[0] || '';
-  return /^[^=]*=\s*["']disabled["']/.test(line) ? 'off' : 'moli';
+  return searchAssignment(originalConfig())?.mode === 'disabled' ? 'off' : 'moli';
 }
 function codexOn(moli, provider) {
   if (project) {
@@ -283,9 +290,9 @@ function codexOn(moli, provider) {
   }
   const raw = originalConfig();
   const text = raw.replaceAll('\r\n', '\n');
-  const line = searchLine(text);
-  const body = line
-    ? text.slice(0, line.index) + searchBlock.slice(0, -1) + text.slice(line.index + line[0].length)
+  const setting = searchAssignment(text);
+  const body = setting
+    ? text.slice(0, setting.index) + searchBlock.slice(0, -1) + text.slice(setting.index + setting.text.length)
     : searchBlock + text;
   const server = `${begin}
 [mcp_servers.moli]
@@ -299,7 +306,7 @@ ${end}\n`;
   save(
     state,
     q({
-      web_search: line?.[0],
+      web_search: setting?.text,
       created: existsSync(state) ? JSON.parse(read(state)).created : !existsSync(config),
       server,
       noNewline: !!raw && !raw.endsWith('\n'),
@@ -736,8 +743,12 @@ async function configure(client) {
   const cx = client === 'codex' || (client === 'both' && has('codex'));
   const cc = client === 'claude' || (client === 'both' && has('claude'));
   if ((cx && !has('codex')) || (cc && !has('claude'))) throw Error('Requested CLI not found on PATH.');
-  if (!project && cx && /^\s*\[mcp_servers\.moli\]/m.test(originalConfig()))
-    throw Error('Existing mcp_servers.moli in ' + config);
+  if (!project && cx) {
+    const original = originalConfig();
+    if (/^\s*\[mcp_servers\.moli\]/m.test(original))
+      throw Error('Existing mcp_servers.moli in ' + config);
+    searchAssignment(original);
+  }
   if (!project && cc && !['bash', 'zsh'].includes((process.env.SHELL || 'zsh').split('/').pop()))
     throw Error('Use Bash or Zsh, or install with --scope project.');
   if (cc && !project && !previous.shim && existsSync(dirname(shim)))

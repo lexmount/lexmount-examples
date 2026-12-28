@@ -576,6 +576,63 @@ test('a default install replaces the whole Codex tool and removal restores the e
   }
 });
 
+function legacyProfile(home, config, provider, original) {
+  const native = provider === 'native';
+  const dir = join(home, '.moli-web');
+  mkdirSync(dir);
+  const web_search = original.split('\n')[0];
+  const managed = '# >>> moli-web-fetch >>>\nweb_search = "disabled"\n# <<< moli-web-fetch <<<';
+  const server = '# >>> moli-web-fetch >>>\n[mcp_servers.moli]\n' +
+    'env = { MOLI_BINARY = ' + JSON.stringify(join(home, 'moli')) + ', MOLI_SEARCH_PROVIDER = "' + provider + '" }\n' +
+    (native ? '' : 'env_vars = ["MOLI_OPENAI_API_KEY"]\n') +
+    '# <<< moli-web-fetch <<<\n';
+  const old = (native ? original : original.replace(web_search, managed)) + (original.includes('\r\n') ? server.replaceAll('\n', '\r\n') : server);
+  writeFileSync(config, old);
+  const manifest = join(dir, 'install.json');
+  writeFileSync(manifest, JSON.stringify({codex: config, codexSearch: provider, hosts: []}));
+  writeFileSync(join(dir, 'codex-previous.json'), JSON.stringify({native, web_search, server}));
+  writeFileSync(join(dir, 'mcp.json'), JSON.stringify({
+    mcpServers:{moli:{args:[join(dir,'server.mjs'),'--tools','web'],env:{MOLI_BINARY:join(home,'moli')}}}
+  }));
+  for (const file of ['server.mjs','setup.mjs']) writeFileSync(join(dir,file), '// old');
+  return { dir, manifest, old };
+}
+
+for (const upgrade of [false, true]) {
+  test((upgrade ? 'native update' : 'fresh install') + ' preserves triple-quoted Codex restrictions', t => {
+    for (const delimiter of ['"""', "'''"]) {
+      for (const firstBreak of ['', '\r\n']) {
+        const { home, config, run } = fixture(t);
+        mkdirSync(join(home, '.codex'));
+        const original = 'web_search = ' + delimiter + firstBreak + 'disabled' + delimiter +
+          ' # offline\r\n[features]\r\n';
+        if (upgrade) legacyProfile(home, config, 'native', original);
+        else writeFileSync(config, original);
+        const result = upgrade ? run('install') : run('install', '--client', 'codex');
+        assert.equal(result.status, 0, result.stderr);
+        const active = readFileSync(config, 'utf8');
+        assert.match(active, /^web_search = "disabled"$/m);
+        assert.match(active, /MOLI_SEARCH_PROVIDER = "off"/);
+        assert.ok(!active.includes(delimiter));
+        assert.equal(run('uninstall').status, 0);
+        assert.equal(readFileSync(config, 'utf8'), original);
+      }
+    }
+  });
+}
+
+test('unrecognized search expressions stop installation before touching client files', t => {
+  const { home, config, run } = fixture(t, {MOLI_SEARCH_PROVIDER: 'moli'});
+  mkdirSync(join(home, '.codex'));
+  const original = 'web_search = """disab\\\n  led"""\n';
+  writeFileSync(config, original);
+  const result = run('install');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /web_search/);
+  assert.equal(readFileSync(config, 'utf8'), original);
+  assert.ok(!existsSync(join(home, '.moli-web')));
+});
+
 test('a project launcher disables native web and exposes only the Moli web actions', t => {
   const {home} = fixture(t);
   const cwd=join(home,'project');
@@ -717,27 +774,10 @@ test('an interrupted update leaves both runtime files on the old release', t => 
 
 for (const provider of ['native', 'openai']) {
   test(`updating a 0.3 ${provider} profile preserves the original search setting on removal`, t => {
-    const native = provider === 'native';
     const {home, config, run, failWrite} = fixture(t);
-    const dir = join(home, '.moli-web');
-    mkdirSync(dir);
     mkdirSync(join(home, '.codex'));
-    const web_search = 'web_search = "live" # personal';
-    const original = web_search + '\n[features]\n';
-    const managed = '# >>> moli-web-fetch >>>\nweb_search = "disabled"\n# <<< moli-web-fetch <<<';
-    const server = '# >>> moli-web-fetch >>>\n[mcp_servers.moli]\n' +
-      'env = { MOLI_BINARY = ' + JSON.stringify(join(home, 'moli')) + ', MOLI_SEARCH_PROVIDER = "' + provider + '" }\n' +
-      (native ? '' : 'env_vars = ["MOLI_OPENAI_API_KEY"]\n') +
-      '# <<< moli-web-fetch <<<\n';
-    const old = (native ? original : original.replace(web_search, managed)) + server;
-    writeFileSync(config, old);
-    const manifest = join(dir, 'install.json');
-    writeFileSync(manifest, JSON.stringify({codex: config, codexSearch: provider, hosts: []}));
-    writeFileSync(join(dir, 'codex-previous.json'), JSON.stringify({native, web_search, server}));
-    writeFileSync(join(dir, 'mcp.json'), JSON.stringify({
-      mcpServers:{moli:{args:[join(dir,'server.mjs'),'--tools','web'],env:{MOLI_BINARY:join(home,'moli')}}}
-    }));
-    for (const file of ['server.mjs','setup.mjs']) writeFileSync(join(dir,file), '// old');
+    const original = 'web_search = "live" # personal\n[features]\n';
+    const {dir, manifest, old} = legacyProfile(home, config, provider, original);
     failWrite(join(dir,'setup.mjs'));
     assert.equal(readFileSync(config,'utf8'), old);
     assert.equal(JSON.parse(readFileSync(manifest)).codexSearch,provider);
