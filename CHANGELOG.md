@@ -1,5 +1,12 @@
 # Changelog · 版本记录
 
+## 0.2.0 — 2026-12-28
+
+- Read pages from a shell or any stdio MCP client. Register Moli in an existing host configuration and verify individual calls with a fresh URL.
+- Run the full install, read, uninstall and recovery check on demand.
+
+无需指定 Agent 即可读网页。支持注册到已有的 MCP 配置，通过一次性网址核对调用。新增可单独运行的安装与恢复回归。
+
 ## 0.1.0 — 2026-12-28
 
 - Use the Claude launcher across PATH-based hosts and search from Codex without an extra key.

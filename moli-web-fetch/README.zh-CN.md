@@ -1,20 +1,20 @@
-# 在 Claude Code 和 Codex 里用 Moli 读网页
+# 用 Moli 给 Agent 接入网页读取
 
 [English](README.md) · **简体中文**
 
-**安装**　把这句话发给 Claude Code 或 Codex。
+**安装**　把这句话交给你正在使用的 Agent。
 
-> 请用附件 moli-web-fetch.sh 或 https://github.com/lexmount/lexmount-examples 仓库的 moli-web-fetch 安装器，补齐 Node.js 18+、curl 和 Moli，为本机当前用户已安装的 Claude Code 和 Codex CLI 全局接入 Moli Web Fetch，在项目的新终端里运行 node ~/.moli-web/setup.mjs verify，给我看本次回执并列出未覆盖的启动方式。
+> 请从 https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh 下载安装脚本，补齐 Node.js 18+ 和 curl，运行 sh moli-web-fetch.sh 为当前用户安装 Moli，检查当前宿主是否已接入，按 https://github.com/lexmount/lexmount-examples/tree/main/moli-web-fetch/README.zh-CN.md 完成必要的工具配置，再用 probe 生成的网址实际读取一次并用 proof 核对回执，告诉我原生读取是否仍可用。
 
 **恢复**
 
-> 请执行 node ~/.moli-web/setup.mjs uninstall，恢复之前的设置，保留我另做的修改，检查 Moli 启动配置已移除，并告诉我要重启哪些客户端。
+> 请执行 node ~/.moli-web/setup.mjs uninstall，恢复之前的设置，保留我另做的修改，移除安装时另行导入的 Moli 条目并还原手动调整的工具选项，并告诉我要重启哪些客户端。
 
 [54 秒视频](demo.mp4) · [八类网页实测](#八类网页实测) · [六组结果](#六组结果) · [复现评测](benchmark/README.zh-CN.md)
 
 ## 选择安装范围
 
-在 macOS 或 Linux 上登录要使用的客户端。安装器优先使用 PATH 中的 Moli，找不到就下载[官方发行版](https://github.com/lexmount/moli/releases)。也可将 `MOLI_BINARY` 设为可执行文件的绝对路径。
+macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型账号。安装器优先使用 PATH 中的 Moli，找不到就下载[官方发行版](https://github.com/lexmount/moli/releases)。也可将 `MOLI_BINARY` 设为可执行文件的绝对路径。
 
 | 范围 | 在本目录执行 | 用独立脚本 |
 | --- | --- | --- |
@@ -22,11 +22,30 @@
 | 只装一个客户端 | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
 | 仅当前项目 | 在目标目录用安装器绝对路径加 `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
-项目模式只通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。
+项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。
+
+## 接入其他 Agent
+
+安装器会生成 `~/.moli-web/mcp.json`，其中的 `moli` 服务通过标准输入输出提供一个 `web` 工具，支持打开、页内查找和搜索。不需要 Skill、插件、Claude Code 或 Codex。
+
+- 默认安装会检查 [WorkBuddy](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide) 的 `~/.workbuddy/` 和 [Antigravity](https://antigravity.google/docs/mcp/) 的 `~/.gemini/config/`。已有目录时分别注册到 `mcp.json` 和 `mcp_config.json`。若有同名服务，安装器会停止并保留原配置。
+- 其他采用 `mcpServers` 的宿主，可用下方第一条命令指定实际的严格 JSON 配置路径。只需要生成配置时用第二条。不支持 MCP 但能运行命令的工具可直接用第三条。三种方式任选其一。
+
+```sh
+sh moli-web-fetch.sh install --mcp-config "$HOME/.workbuddy/mcp.json"
+sh moli-web-fetch.sh install --client mcp
+node ~/.moli-web/setup.mjs fetch https://quotes.toscrape.com/js/
+```
+
+若宿主允许管理工具，请将网页读取指定为 `moli.web`，或关闭与它竞争的原生读取工具。WorkBuddy 可从[工具管控](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Permission-Modes)检查。宿主不提供控制项时，Moli 和原版可能同时可用。手动导入的配置需从宿主移除，安装器写入的条目会自动恢复。
+
+**验证宿主**　重启宿主，运行 `node ~/.moli-web/setup.mjs probe`，让它用日常网页工具读取输出的完整网址，保留查询参数。十分钟内运行 `node ~/.moli-web/setup.mjs proof 编号`，编号取网址中 `moli_check=` 后面的值。只有这次成功读页才能通过。`verify mcp` 只检查注册配置和服务。
+
+[按需运行安装、读取和卸载回归](regression/README.md)
 
 ## 确认这次读网页用了 Moli
 
-重启客户端，重新加载 VS Code，在实际项目的新终端执行下面两条命令。每个客户端会用唯一标识读取一次 example.com，消耗少量模型额度。旧回执无法通过验证。
+若使用 Claude Code 或 Codex，重启客户端，在实际项目的新终端执行下面两条命令。每个已接入的 CLI会用唯一标识读取一次 example.com，消耗少量模型额度。旧回执无法通过验证。
 
 ```sh
 node ~/.moli-web/setup.mjs verify

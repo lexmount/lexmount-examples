@@ -1,0 +1,151 @@
+"""Opt-in live lifecycle. No imports from the implementation and no user config writes."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(env, cwd, *cmd, stdin=None, success=True):
+    r = subprocess.run(cmd, cwd=cwd, env=env, input=stdin, capture_output=True,
+                       text=True, timeout=180)
+    if success != (r.returncode == 0):
+        raise RuntimeError(f"{Path(cmd[0]).name} returned {r.returncode}: {r.stderr[-350:]}")
+    return r.stdout
+
+
+def read_native(call, client):
+    url = "https://quotes.toscrape.com/"
+    prompt = f"Open {url} with the built-in web tool. Return only the author of the first quote. Do not search."
+    if client == 'claude':
+        out = call('/bin/bash', '-ic', 'claude "$@"', 'probe', '-p', prompt, '--tools', 'WebFetch',
+                   '--allowedTools', 'WebFetch', '--output-format', 'stream-json', '--verbose',
+                   '--no-session-persistence')
+        events = [json.loads(line) for line in out.splitlines() if line.startswith('{')]
+        content = [c for e in events for c in e.get('message', {}).get('content', []) if isinstance(c, dict)]
+        ids = {c['id'] for c in content if c.get('name') == 'WebFetch' and c['input']['url'] == url}
+        assert any(c.get('tool_use_id') in ids and not c.get('is_error') for c in content), 'No native WebFetch'
+        answer = events[-1].get('result', '')
+    else:
+        out = call('codex', 'exec', '--ephemeral', '--skip-git-repo-check', '--json',
+                   '--disable', 'shell_tool', prompt)
+        events = [json.loads(line) for line in out.splitlines() if line.startswith('{')]
+        items = [e['item'] for e in events if e.get('type') == 'item.completed']
+        assert any(i.get('type') == 'web_search' and i.get('action', {}).get('url') == url for i in items), 'No native open'
+        answer = ' '.join(i.get('text', '') for i in items if i.get('type') == 'agent_message')
+    assert 'albert einstein' in answer.lower(), f'{client}: unexpected author {answer[:100]!r}'
+    print(client, 'native read OK', flush=True)
+
+
+def exercise(root, clients):
+    home = root / 'home'
+    work = root / 'workspace'
+    home.mkdir()
+    work.mkdir()
+    env = dict(os.environ, HOME=str(home), SHELL='/bin/bash', CODEX_HOME=str(home / '.codex'),
+               XDG_CONFIG_HOME=str(home / '.config'), CLAUDE_CONFIG_DIR=str(home / '.claude'))
+    for key in ['CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_WEBFETCH_MCP_TOOL',
+                'MOLI_WEB_LOG', 'MOLI_WEB_STATUS', 'BASH_ENV', 'ZDOTDIR']:
+        env.pop(key, None)
+    env['PATH'] = os.pathsep.join(p for p in os.get_exec_path() if p and
+                                  not Path(p).resolve().as_posix().endswith(('/.moli-web', '/.moli-web/shims')))
+    if 'codex' in clients:
+        auth = Path(os.getenv('CODEX_HOME', Path.home() / '.codex')) / 'auth.json'
+        (home / '.codex').mkdir(mode=0o700)
+        (home / '.codex/config.toml').write_text('web_search = "live"\n')
+        if auth.is_file():
+            shutil.copyfile(auth, home / '.codex/auth.json')
+    script = root / 'moli-web-fetch.sh'
+    script.write_text(run(env, work, 'node', ROOT / 'bundle.mjs'))
+    folder = home / '.moli-web'
+    manager = folder / 'setup.mjs'
+
+    def call(*cmd, **kw):
+        return run(env, work, *cmd, **kw)
+
+    def manage(*args, **kw):
+        return call('node', manager, *args, **kw)
+
+    for client in clients:
+        read_native(call, client)
+    assert not folder.exists()
+    host = home / 'independent.json'
+    original = '{ "mcpServers": { "other": {"command":"unrelated"} } }\n'
+    host.write_text(original)
+    files = [home / name for name in ('.bashrc', '.bash_profile', '.codex/config.toml', 'independent.json')]
+    before = {p: p.read_bytes() for p in files if p.exists()}
+    if not clients:
+        # No agent executables on PATH. Only the shell, Node and system utilities.
+        bin_dir = root / 'runtime'
+        bin_dir.mkdir()
+        (bin_dir / 'node').symlink_to(shutil.which('node'))
+        env['PATH'] = str(bin_dir) + ':/bin:/usr/bin'
+        profiles = [home / '.workbuddy/mcp.json', home / '.gemini/config/mcp_config.json']
+        for profile in profiles:
+            profile.parent.mkdir(parents=True)
+        call('sh', script)
+        for profile in profiles:
+            assert 'moli' in json.loads(profile.read_text())['mcpServers']
+        assert not any(p.exists() for p in files[:-1])
+    for client in clients:
+        call('sh', script, 'install', '--client', client)
+        print(manage('verify', client).strip(), flush=True)
+    for _ in range(2):
+        call('sh', script, 'install', '--mcp-config', host)
+    print(manage('verify', 'mcp').strip(), flush=True)
+    assert 'Albert Einstein' in manage('fetch', 'https://quotes.toscrape.com/js/')
+    spec = json.loads(host.read_text())['mcpServers']['moli']
+    url = manage('probe').strip()
+    check = url.split('=')[-1]
+    manage('proof', check, success=False)
+    messages = [
+        ('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
+                        'clientInfo': {'name': 'independent', 'version': '1'}}),
+        ('notifications/initialized', {}),
+        ('tools/list', {}),
+        ('tools/call', {'name': 'web', 'arguments': {'action': 'open', 'url': url}}),
+    ]
+    data = ''.join(json.dumps(dict(jsonrpc='2.0', method=m, params=p,
+                                   **({} if i == 1 else {'id': i}))) + '\n' for i, (m, p) in enumerate(messages))
+    out = run({**env, **spec['env']}, work, spec['command'], *spec['args'], stdin=data)
+    replies = {e['id']: e['result'] for e in map(json.loads, out.splitlines())}
+    assert 'tools' in replies[0]['capabilities']
+    assert [t['name'] for t in replies[2]['tools']] == ['web']
+    assert not replies[3]['isError'] and 'documentation examples' in replies[3]['content'][0]['text']
+    assert check in manage('logs')
+    assert check in manage('proof', check)
+    manage('proof', str(uuid4()), success=False)
+    print('Independent MCP read and receipt OK', flush=True)
+    # Preserve edits made by an independent host after registration.
+    if not clients:
+        profile = profiles[0]
+        config = json.loads(profile.read_text())
+        config['mcpServers']['later'] = {'command': 'unrelated'}
+        profile.write_text(json.dumps(config, indent=2))
+        occupied = home / 'occupied.json'
+        occupied.write_text('{"mcpServers":{"moli":{"command":"keep"}}}')
+        call('sh', script, 'install', '--mcp-config', occupied, success=False)
+        assert json.loads(occupied.read_text())['mcpServers']['moli']['command'] == 'keep'
+    manage('uninstall')
+    assert not folder.exists()
+    if not clients:
+        assert not profiles[1].exists()
+        assert json.loads(profiles[0].read_text()) == {'mcpServers': {'later': {'command': 'unrelated'}}}
+    assert before == {p: p.read_bytes() for p in files if p.exists()}
+    for client in clients:
+        read_native(call, client)
+    print('Configuration restored', flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--clients', nargs='+', choices=['claude', 'codex'], default=[])
+    if not __debug__:
+        raise SystemExit('Enable assertions for this regression.')
+    with tempfile.TemporaryDirectory(prefix='Moli lifecycle ') as directory:
+        exercise(Path(directory), parser.parse_args().clients)
