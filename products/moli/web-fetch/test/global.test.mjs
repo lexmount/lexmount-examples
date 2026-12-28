@@ -245,7 +245,7 @@ test('failed config writes preserve prior state for both install and upgrade', (
   const state = join(home, '.moli-web/codex-previous.json');
   for (const attempt of [0, 1]) {
     const old = attempt ? readFileSync(state, 'utf8') : null;
-    failWrite(config);
+    failWrite(config, home, ['--client', 'codex']);
     assert.equal(existsSync(state) ? readFileSync(state, 'utf8') : null, old);
     assert.equal(run('install', '--client', 'codex').status, 0);
   }
@@ -466,7 +466,7 @@ test('a failed upgrade preserves launcher permissions', (t) => {
   assert.equal(run('install').status, 0);
   const launcher = join(home, '.moli-web/claude-wrapper');
   chmodSync(launcher, 0o755);
-  failWrite(settings);
+  failWrite(settings, home, ['--client', 'both']);
   assert.equal(statSync(launcher).mode & 0o777, 0o755);
 });
 test('never overwrite an editor override or restore web_search into a TOML table', (t) => {
@@ -641,4 +641,41 @@ test('Codex reports the installed search mode on install and status', (t) => {
       if (mode !== 'moli') assert.doesNotMatch(result.stdout, /DuckDuckGo/);
     }
   }
+});
+
+test('repeating the installer updates a selected reader without adding clients or changing search', t => {
+  for (const project of [false, true]) {
+    const {home, config} = fixture(t);
+    const cwd = join(home, 'work');
+    mkdirSync(cwd);
+    const dir = join(project ? cwd : home, '.moli-web');
+    const env = {HOME: home, PATH: home + ':' + process.env.PATH};
+    const run = (args, vars = {}) => spawnSync(process.execPath, [
+      fileURLToPath(new URL('../setup.mjs', import.meta.url)), 'install',
+      ...(project ? ['--scope', 'project'] : []), ...args
+    ], {cwd, env: {...env, ...vars}, encoding: 'utf8'});
+    assert.equal(run(['--client','codex'], {MOLI_SEARCH_PROVIDER:'off'}).status, 0);
+    const path = project ? join(dir,'codex') : config;
+    const before = readFileSync(path,'utf8');
+    const server = join(dir,'server.mjs');
+    const current = readFileSync(server,'utf8');
+    writeFileSync(server,'// old release');
+    for (let i=0;i<2;i++) {
+      const result = run([]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(readFileSync(server,'utf8'), current);
+      assert.equal(readFileSync(path,'utf8'), before);
+      assert.ok(!existsSync(join(dir,'claude-mcp.json')));
+    }
+  }
+});
+
+test('an interrupted update leaves both runtime files on the old release', t => {
+  const {home,run,failWrite} = fixture(t);
+  assert.equal(run('install','--client','mcp').status,0);
+  const dir = join(home,'.moli-web');
+  const server = join(dir,'server.mjs');
+  writeFileSync(server,'// previous release');
+  failWrite(join(dir,'setup.mjs'));
+  assert.equal(readFileSync(server,'utf8'),'// previous release');
 });

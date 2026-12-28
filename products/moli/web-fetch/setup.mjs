@@ -37,7 +37,10 @@ const project = explicitProject || existingProject;
 let DIR = join(HOME, '.moli-web');
 if (explicitProject) DIR = join(process.cwd(), '.moli-web');
 else if (existingProject) DIR = HERE;
-if (project && (DIR === globalDir || (HERE !== DIR && existsSync(DIR))))
+const refresh = action === 'install' && args.length === 0 && !process.env.MOLI_SEARCH_PROVIDER &&
+  HERE !== DIR && existsSync(join(DIR, 'install.json'));
+if (refresh && !lstatSync(DIR).isDirectory()) throw Error('Expected an installation directory.');
+if (project && (DIR === globalDir || (HERE !== DIR && existsSync(DIR) && !refresh)))
   throw Error('Choose a project without an existing .moli-web directory.');
 const config = join(process.env.CODEX_HOME || join(HOME, '.codex'), 'config.toml');
 const editor = join(
@@ -860,6 +863,19 @@ else if (action === 'proof' && /^[a-f0-9-]{36}$/.test(arg) && !value) {
 } else if ((previous.codex && previous.codex !== config) || (previous.editor && previous.editor !== editor))
   throw Error('Restore the original CODEX_HOME and XDG_CONFIG_HOME before changing the installation.');
 else if (action === 'uninstall' && !arg) uninstall();
+else if (refresh) {
+  // Refresh the adapter only. Keep client selection, search policy and uninstall snapshots intact.
+  const runtime = ['server.mjs', 'setup.mjs'].map(name => join(DIR, name));
+  const spec = JSON.parse(read(portable)).mcpServers?.moli;
+  if (!Array.isArray(previous.hosts) || spec?.args?.[0] !== runtime[0] ||
+      !runtime.every(file => lstatSync(file).isFile()))
+    throw Error('Unrecognized Moli Web Fetch installation in ' + DIR);
+  if (previous.codex) originalConfig();
+  applySettings(runtime, () => {
+    for (const name of ['server.mjs', 'setup.mjs']) save(join(DIR, name), readFileSync(join(HERE, name), 'utf8'));
+  });
+  console.log('Moli Web Fetch updated. Restart affected clients.', DIR);
+}
 else if (action === 'install' && arg === '--mcp-config' && value && !extra.length && !project)
   reportInstall(await install('mcp'));
 else if (

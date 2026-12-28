@@ -8,9 +8,9 @@ On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%
 
 **When to use it**　Replace the fetch backend of Claude Code’s WebFetch, or add Moli Web Fetch to Codex while keeping native search. For exclusive routing in Codex, see Codex search settings below.
 
-**Install** — Paste this into your agent.
+**Install or update** — Paste this into your agent.
 
-> Install Moli Web Fetch for my user across projects. Keep my Codex search settings. Follow https://github.com/lexmount/lexmount-examples/tree/main/products/moli/web-fetch to install dependencies and run the official installer. Have this client read the probe URL and verify the receipt with proof.
+> Install Moli Web Fetch for my user across projects or update it in place. Keep existing clients and search settings. Follow https://github.com/lexmount/lexmount-examples/tree/main/products/moli/web-fetch to install dependencies and download the latest installer and run it without arguments. Have this client read the probe URL and verify the receipt with proof.
 
 **Restore**
 
@@ -20,9 +20,9 @@ On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%
 
 ## Which part of the request changes?
 
-### Codex subagent
+### Codex
 
-Given a URL, `open` loads the page and `find` locates a passage. The grey `search` action handles keywords. Neither reader used it on any of the 811 questions. The diagram shows the benchmark’s full switch from the built-in `web_search` tool to the MCP tool `web`. Everyday installs keep native search by default.
+For full replacement, Codex disables its built-in `web_search` and calls the `web` tool on the `moli` MCP server. `open` loads a URL locally, `find` locates text on the page, and optional `search` takes keywords. Use it directly in your current session. The subagent figures below come from 811 supplied-URL questions with zero searches.
 
 ![Codex subagent with Moli Web Fetch, 44.5% to 73.7% passing with 23.9% fewer tokens per question](moli-web-fetch-codex.webp)
 
@@ -42,11 +42,15 @@ On macOS or Linux you can read a page without an agent account. The standalone s
 | Only Codex or only Claude Code | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
 | One project | Run the installer by absolute path from the project with `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
+To update Moli Web Fetch, download the latest script again. Run it without arguments for a user install or with `install --scope project` in the original project. Leave `MOLI_SEARCH_PROVIDER` unset and omit `--client`. This keeps the browser, client settings and uninstall backups intact. Restart clients before verification.
+
 For one project, use `./.moli-web/mcp.json` or start `./.moli-web/codex` or `./.moli-web/claude` explicitly. Use `./.moli-web/setup.mjs` in place of `~/.moli-web/setup.mjs` below and in the restore prompt. User settings stay untouched.
 
 ## Codex search settings
 
-Keep your existing Codex login and search settings with no extra key. If search was off, it stays off. The three native actions share one switch. Keeping native search can leave both readers available. Ask “Open this link with the moli web tool” and check the receipt.
+**Keep native Codex search.** The default, `native`, lets Codex handle keywords with your existing sign-in. No extra login or key is needed. Moli Web Fetch provides `open` and `find`. Both readers may be available. Ask “Open this link with the moli web tool” and check the receipt. If search was off, it stays off.
+
+**Use one MCP tool for all three actions.** Codex exposes no MCP interface to run native search with the current login. Choose `openai` for the separate OpenAI search API with a project key, or `moli` for DuckDuckGo.
 
 | MOLI_SEARCH_PROVIDER at install time | Keyword search | Open and find |
 | --- | --- | --- |
