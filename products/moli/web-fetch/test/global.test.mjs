@@ -323,7 +323,10 @@ if(process.argv[2]==='app-server'){
     if(id===1)return console.log(JSON.stringify({id,result:{}}));
     if(method!=='config/read'||params?.cwd!==process.cwd())process.exit(2);
     const local=params.cwd+'/.codex/config.toml';
-    const web_search=fs.existsSync(local) && local!==fs.realpathSync(process.env.HOME)+'/.codex/config.toml'?JSON.parse(fs.readFileSync(local,'utf8').split('=')[1]):text.includes('web_search = ')?get('web_search'):'cached';
+    let web_search='cached';
+    if(fs.existsSync(local) && local!==fs.realpathSync(process.env.HOME)+'/.codex/config.toml')
+      web_search=JSON.parse(fs.readFileSync(local,'utf8').split('=')[1]);
+    else if(text.includes('web_search = ')) web_search=get('web_search');
     const override=JSON.parse(process.env.TEST_SERVER_OVERRIDE||'{}');
     const mcp_servers=override===null?{}:{moli:{...moli,...override}};
     console.log(JSON.stringify({id,result:{config:{web_search,mcp_servers}}}));
@@ -573,4 +576,20 @@ test('switching back to native restores the original search policy, even when ab
     assert.equal(run('uninstall').status, 0);
     assert.equal(readFileSync(config, 'utf8'), old);
   }
+});
+test('reader accepts a 0.2 profile but rejects a missing provider on a current profile', (t) => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install', '--client', 'mcp').status, 0);
+  const file = join(home, '.moli-web/mcp.json');
+  const manifest = join(home, '.moli-web/install.json');
+  const config = JSON.parse(readFileSync(file));
+  delete config.mcpServers.moli.env.MOLI_SEARCH_PROVIDER;
+  writeFileSync(file, JSON.stringify(config));
+  assert.notEqual(run('verify', 'mcp').status, 0);
+  const old = JSON.parse(readFileSync(manifest));
+  delete old.readerSearch;
+  writeFileSync(manifest, JSON.stringify(old));
+  const check = run('verify', 'mcp');
+  assert.equal(check.status, 0, check.stderr);
+  assert.equal(run('fetch', 'https://example.com/').status, 0);
 });

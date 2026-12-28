@@ -264,9 +264,12 @@ function codexOn(moli) {
   const raw = originalConfig();
   const text = raw.replaceAll('\r\n', '\n');
   const line = text.split(/^\s*\[/m)[0].match(/^[ \t]*web_search[ \t]*=.*$/m);
-  const body = native ? text : line
-    ? text.slice(0, line.index) + searchBlock.slice(0, -1) + text.slice(line.index + line[0].length)
-    : searchBlock + text;
+  let body = text;
+  if (!native) {
+    body = line
+      ? text.slice(0, line.index) + searchBlock.slice(0, -1) + text.slice(line.index + line[0].length)
+      : searchBlock + text;
+  }
   const server = `${begin}
 [mcp_servers.moli]
 required = true
@@ -296,10 +299,12 @@ const portable = join(DIR, 'mcp.json');
 const mcpReceipt = join(DIR, 'mcp-last.json');
 const hosts = project ? [] : previous.hosts || [];
 function entry(binary, mode) {
+  const env = { MOLI_BINARY: binary, MOLI_WEB_STATUS: mcpReceipt };
+  if (mode !== undefined) env.MOLI_SEARCH_PROVIDER = mode;
   return {
     command: node,
     args: [join(DIR, 'server.mjs'), '--tools', 'web'],
-    env: { MOLI_BINARY: binary, MOLI_WEB_STATUS: mcpReceipt, MOLI_SEARCH_PROVIDER: mode },
+    env,
   };
 }
 const object = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
