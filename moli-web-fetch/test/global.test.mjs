@@ -316,10 +316,16 @@ const env=Object.fromEntries([...text.matchAll(/(MOLI_[A-Z_]+) = ("[^"]*")/g)].m
 const moli={command:get('command'),args:get('args'),env,required:get('required'),enabled:true};
 if(process.argv[2]==='app-server'){
   require('node:readline').createInterface({input:process.stdin}).on('line',l=>{
-    const {id}=JSON.parse(l);
-    if(id) console.log(JSON.stringify({id,result:id===1?{}:{config:{web_search:get('web_search'),mcp_servers:{moli}}}}));
+    const {id,method,params}=JSON.parse(l);
+    if(!id)return;
+    if(id===1)return console.log(JSON.stringify({id,result:{}}));
+    if(method!=='config/read'||params?.cwd!==process.cwd())process.exit(2);
+    const local=params.cwd+'/.codex/config.toml';
+    const web_search=fs.existsSync(local) && local!==fs.realpathSync(process.env.HOME)+'/.codex/config.toml'?JSON.parse(fs.readFileSync(local,'utf8').split('=')[1]):get('web_search');
+    console.log(JSON.stringify({id,result:{config:{web_search,mcp_servers:{moli}}}}));
   });
 } else if(!${skip}) {
+  fs.writeFileSync("request-started","1");
   const url=process.argv.at(-1).match(/https:[^ ]+/)[0];
   const input=JSON.stringify({id:1,method:'tools/call',params:{name:'web',arguments:{action:'open',url}}})+'\\n';
   process.exit(spawnSync(moli.command,moli.args,{env:{...process.env,...env},input}).status??1);
@@ -334,8 +340,16 @@ test('verify requires a matching call and native web disabled for the current pr
   const check = run('verify');
   assert.equal(check.status, 0, check.stderr);
   assert.match(check.stdout, /Moli Web Fetch OK/);
-  writeFileSync(config, readFileSync(config, 'utf8').replace('"disabled"', '"live"'));
-  const conflict = run('verify', 'codex');
+  const cwd = join(home, 'work');
+  mkdirSync(join(cwd, '.codex'), { recursive: true });
+  writeFileSync(join(cwd, '.codex/config.toml'), 'web_search = "live"\n');
+  const conflict = spawnSync(process.execPath, [join(home, '.moli-web/setup.mjs'), 'verify', 'codex'], {
+    cwd,
+    encoding: 'utf8',
+    env: { HOME: home, PATH: home + ':' + process.env.PATH },
+  });
+  assert.match(readFileSync(config, 'utf8'), /web_search = "disabled"/);
+  assert.ok(!existsSync(join(cwd, 'request-started')));
   assert.notEqual(conflict.status, 0);
   assert.match(conflict.stderr, /Native web/);
 });
