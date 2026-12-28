@@ -621,16 +621,49 @@ for (const upgrade of [false, true]) {
   });
 }
 
-test('unrecognized search expressions stop installation before touching client files', t => {
+test('Codex instructions can contain example settings and headers without affecting installation', t => {
+  for (const quote of ['"""', "'''"]) {
+    const { home, config, run } = fixture(t);
+    mkdirSync(join(home, '.codex'));
+    const instructions = [
+      '# A comment containing """ and [brackets]',
+      'developer_instructions = ' + quote,
+      'web_search = "live"',
+      '[mcp_servers.moli]',
+      'web_search = "cached"',
+      quote,
+      'trusted_project_roots = [',
+      '  "/example", # [',
+      ']',
+      '',
+    ].join('\n');
+    const original = instructions + 'web_search = "disabled"\n[features]\n';
+    writeFileSync(config, original);
+    const result = run('install', '--client', 'codex');
+    assert.equal(result.status, 0, result.stderr);
+    const active = readFileSync(config, 'utf8');
+    assert.ok(active.startsWith(instructions));
+    assert.match(active, /MOLI_SEARCH_PROVIDER = "off"/);
+    assert.equal(run('uninstall').status, 0);
+    assert.equal(readFileSync(config, 'utf8'), original);
+  }
+});
+
+test('ambiguous settings stop installation before touching client files', t => {
   const { home, config, run } = fixture(t, {MOLI_SEARCH_PROVIDER: 'moli'});
   mkdirSync(join(home, '.codex'));
-  const original = 'web_search = """disab\\\n  led"""\n';
-  writeFileSync(config, original);
-  const result = run('install');
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /web_search/);
-  assert.equal(readFileSync(config, 'utf8'), original);
-  assert.ok(!existsSync(join(home, '.moli-web')));
+  for (const original of [
+    'web_search = """disab\\\n  led"""\n',
+    '"\\u0077eb_search" = "disabled"\n',
+    '\ufeffweb_search = "disabled"\n',
+  ]) {
+    writeFileSync(config, original);
+    const result = run('install');
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /before installing/);
+    assert.equal(readFileSync(config, 'utf8'), original);
+    assert.ok(!existsSync(join(home, '.moli-web')));
+  }
 });
 
 test('a project launcher disables native web and exposes only the Moli web actions', t => {

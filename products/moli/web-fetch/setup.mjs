@@ -221,7 +221,7 @@ function originalConfig() {
     text.split(begin).length !== count + 1 ||
     text.split(end).length !== count + 1 ||
     (!prev.native && (blocks[0][0] !== searchBlock ||
-    /^\s*\[/m.test(text.slice(0, blocks[0].index)))) ||
+    tomlEntries(text.slice(0, blocks[0].index)).some(entry => /^\s*\[/.test(entry.text)))) ||
     !server.startsWith(begin + '\n[mcp_servers.moli]\n') ||
     (prev.server && server !== prev.server)
   )
@@ -242,16 +242,52 @@ function codexOff() {
   else save(config, restored);
   rmSync(state);
 }
+// Keep offsets into the original file. A physical line inside a TOML string
+// or array is not a setting, even when it looks exactly like a table header.
+function tomlEntries(text) {
+  const entries = [];
+  let start = 0, quote = '', depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (quote[0] === '"' && c === '\\') i++;
+      else if (text.startsWith(quote, i)) {
+        i += quote.length - 1;
+        // TOML allows one or two literal quotes just before the closing triple.
+        if (quote.length === 3) while (text[i + 1] === c) i++;
+        quote = '';
+      }
+    } else if (c === '#') {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
+    } else if (c === '"' || c === "'") {
+      quote = text.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+      i += quote.length - 1;
+    } else if (c === '[' || c === '{') depth++;
+    else if (c === ']' || c === '}') depth--;
+    else if (c === '\n' && !depth) {
+      entries.push({index: start, text: text.slice(start, i).replace(/\r$/, '')});
+      start = i + 1;
+    }
+  }
+  if (quote || depth) throw Error('Unfinished TOML value in ' + config);
+  if (start < text.length) entries.push({index: start, text: text.slice(start)});
+  return entries;
+}
 function searchAssignment(text) {
-  const root = text.split(/^[ \t]*\[/m, 1)[0];
-  const key = root.match(/^[ \t]*(?:web_search|"web_search"|'web_search')[ \t]*=[ \t]*/m);
-  if (!key) return;
-  // TOML trims one newline immediately after a triple quote. Only replace a
-  // complete literal mode, keeping the entire assignment for uninstall.
-  const rest = root.slice(key.index + key[0].length);
-  const value = rest.match(/^(?:("""|''')(?:\r?\n)?([a-z]+)\1|(["'])([a-z]+)\3)[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)/);
-  if (!value) throw Error('Use a plain quoted web_search mode in ' + config + ' before installing.');
-  return { index: key.index, text: key[0] + value[0], mode: value[2] || value[4] };
+  // Do not prepend a setting before a BOM or duplicate an escaped key.
+  if (text.startsWith('\ufeff')) throw Error('Save ' + config + ' as UTF-8 without a BOM before installing.');
+  for (const entry of tomlEntries(text)) {
+    if (/^\s*\[/.test(entry.text)) break;
+    if (/^[ \t]*"[^"\\]*\\/.test(entry.text))
+      throw Error('Use unescaped root setting names in ' + config + ' before installing.');
+    const key = entry.text.match(/^[ \t]*(?:web_search|"web_search"|'web_search')[ \t]*=[ \t]*/);
+    if (!key) continue;
+    // TOML trims one newline immediately after a triple quote.
+    const rest = entry.text.slice(key[0].length);
+    const value = rest.match(/^(?:("""|''')(?:\r?\n)?([a-z]+)\1|(["'])([a-z]+)\3)[ \t]*(?:#[^\r\n]*)?$/);
+    if (!value) throw Error('Use a plain quoted web_search mode in ' + config + ' before installing.');
+    return { ...entry, mode: value[2] || value[4] };
+  }
 }
 async function codexProvider() {
   if (requested) return requested;
@@ -745,7 +781,7 @@ async function configure(client) {
   if ((cx && !has('codex')) || (cc && !has('claude'))) throw Error('Requested CLI not found on PATH.');
   if (!project && cx) {
     const original = originalConfig();
-    if (/^\s*\[mcp_servers\.moli\]/m.test(original))
+    if (tomlEntries(original).some(entry => /^\s*\[mcp_servers\.moli\]/.test(entry.text)))
       throw Error('Existing mcp_servers.moli in ' + config);
     searchAssignment(original);
   }
