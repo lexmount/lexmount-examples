@@ -1,5 +1,7 @@
 # Read web pages with Moli in Claude Code and Codex
 
+**English** · [简体中文](README.zh-CN.md)
+
 **Install** — Paste this into Claude Code or Codex.
 
 > Use the attached moli-web-fetch.sh or the moli-web-fetch installer from https://github.com/lexmount/lexmount-examples to install Moli Web Fetch for my user across all projects in every installed Claude Code and Codex CLI, install missing dependencies including Node.js 18+ and Moli, run node ~/.moli-web/setup.mjs verify from my project in a fresh terminal, and show the new receipts and any launch paths left unchanged.

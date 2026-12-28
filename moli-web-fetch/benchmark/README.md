@@ -1,5 +1,7 @@
 # Reproduce Web Extract
 
+**English** · [简体中文](README.zh-CN.md)
+
 Run the comparison from a terminal without an editor, existing chat or global agent configuration. Live runs consume model quota and read changing websites. For recorded results, use the offline bundle below.
 
 ## Compare readers on a supplied URL
