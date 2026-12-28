@@ -4,7 +4,7 @@ Choose the product a reader will use. For example, a local page reader belongs u
 
 按读者实际使用的产品归类。本地用 Moli 读网页放在 `products/moli/web-fetch/`，调用云端 Web Fetch API 放在 `products/web-fetch/<任务>/`。目录名用小写英文和连字符。新增产品时一并补上中英文产品目录。
 
-1. Add `README.md` and `README.zh-CN.md` under the task. Include one runnable command, expected output, credentials and cost, and cleanup. 在案例目录写中英文说明，给出可运行的命令、预期结果、账号要求、费用和清理步骤。
+1. Add `README.md` and `README.zh-CN.md` under the task. Start with the user’s task, the existing tool or workflow and the measurable trade-off. Keep setup logs out of the guide. Include one runnable command, expected output, credentials and cost, and cleanup. 在案例目录写中英文说明，开头写清适用场景、原有工具和实测得失，省去调试日志。给出可运行的命令、预期结果、账号要求、费用和清理步骤。
 2. Link both translations from the product and repository indexes. 更新产品目录和仓库首页的中英文链接。
 3. Use public inputs. Follow the [security policy](SECURITY.md) for credentials and logs. 只用公开样例，按安全说明处理密钥和日志。
 

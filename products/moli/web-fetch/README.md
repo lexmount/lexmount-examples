@@ -1,6 +1,13 @@
-# Read web pages with Moli from an agent or shell
+# Moli Web Fetch for Codex and Claude Code
+
 
 **English** · [简体中文](README.zh-CN.md)
+
+Can you see a review on a product page that your agent can’t find? Let Moli load the page locally and pass the text back to your agent.
+
+On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%** passing with **23.9% fewer tokens** per question. Claude Code went from **48.6% to 73.9%** with **13.3% fewer tokens**. Mean time rose by 3.63 s and 3.06 s per question, respectively.
+
+**When to use it**　Replace the fetch backend of Claude Code’s WebFetch, or add Moli to Codex while keeping native search. For exclusive routing in Codex, see Codex search settings below.
 
 **Install** — Paste this into your agent.
 
@@ -11,6 +18,20 @@
 > Run node ~/.moli-web/setup.mjs uninstall to restore my previous settings, keep unrelated edits, remove manual Moli imports and undo any host tool changes made during setup, and tell me which clients to restart.
 
 [Watch the 54-second demo](demo.mp4) · [Eight worked examples](#eight-worked-examples) · [Standalone installer](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh)
+
+## Which part of the request changes?
+
+### Codex subagent
+
+Given a URL, `open` loads the page and `find` locates a passage. The grey `search` action handles keywords. Neither reader used it on any of the 811 questions. The diagram shows the benchmark’s full switch from the built-in `web_search` tool to Moli’s MCP tool `web`. Everyday installs keep native search by default.
+
+![Codex subagent with Moli, 44.5% to 73.7% passing with 23.9% fewer tokens per question](codex.png)
+
+### Claude Code
+
+The launcher passes `CLAUDE_CODE_WEBFETCH_MCP_TOOL='{"server":"moli","tool":"web_fetch"}'` and `--mcp-config`. The built-in web-fetch subagent still calls WebFetch. Moli loads the page and returns Markdown. WebSearch stays unchanged.
+
+![Claude Code routes WebFetch through a launch variable](claude.png)
 
 ## Choose where it runs
 
@@ -23,6 +44,19 @@ On macOS or Linux you can read a page without an agent account. The standalone s
 | One project | Run the installer by absolute path from the project with `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
 For one project, use `./.moli-web/mcp.json` or start `./.moli-web/codex` or `./.moli-web/claude` explicitly. Use `./.moli-web/setup.mjs` in place of `~/.moli-web/setup.mjs` below and in the restore prompt. User settings stay untouched.
+
+## Codex search settings
+
+Keep your existing Codex login and search settings with no extra key. If search was off, it stays off. The three native actions share one switch. Keeping native search can leave both readers available. Ask “Open this link with the moli web tool” and check the receipt.
+
+| MOLI_SEARCH_PROVIDER at install time | Keyword search | Open and find |
+| --- | --- | --- |
+| `native` (default) | Existing Codex settings | Both readers can be available |
+| `off` | Disabled | Moli only |
+| `moli` | DuckDuckGo via Moli | Moli only |
+| `openai` | Separate OpenAI alpha endpoint, requires `MOLI_OPENAI_API_KEY` at launch and may incur charges | Moli only |
+
+The last three modes disable the entire native web tool. With `moli` or `openai`, one MCP tool named `web` offers all three actions without launching another model session. For URL-only work run `MOLI_SEARCH_PROVIDER=off ./install.sh install --client codex` here. To restore the default run `MOLI_SEARCH_PROVIDER=native ./install.sh install --client codex`.
 
 ## Connect another agent
 
@@ -45,12 +79,7 @@ Set the host's reader to `moli.web` or disable competing built-in readers where 
 
 [Run the optional install, read and restore regression](regression/README.md)
 
-### WorkBuddy and Antigravity
-
-- **WorkBuddy 5.13.2**. Restart, open Connectors → Custom connectors, inspect the command, trust and enable moli, then start a new task. Hy4.1 flash used WebFetch for an ordinary URL request. Asking for moli’s web tool produced a matching receipt.
-- **Antigravity CLI**. Check `agy login --status` first. If you need to sign in, run `agy login`. If you see “No plan found”, check [account eligibility](https://antigravity.google/docs/faq/) before retrying. Eligible personal accounts can use the free tier. For a work account, check your [Workspace plan](https://antigravity.google/docs/workspace/). [Google Cloud trial credits](https://docs.cloud.google.com/free/docs/free-cloud-features) do not cover Antigravity. Run `agy mcp list` after installation. An enabled server confirms registration. Check an actual page read separately.
-
-From this directory run `python3 regression/host.py workbuddy` or `python3 regression/host.py antigravity` on demand.
+**WorkBuddy** users can enable moli under Connectors → Custom connectors. In **Antigravity CLI**, check registration with `agy mcp list`. In either client, start a task, ask “Use the moli web tool to open this URL” and check the receipt.
 
 ## Check a real call
 
@@ -73,19 +102,9 @@ Environment variables alone do not switch either client. On Claude Code 2.1.357,
 
 For an editor session, ask “Use WebFetch to read https://quotes.toscrape.com/js/ and give the first quote’s author.” Look for a fresh `Moli Web Fetch  OK` entry for the right client. The answer alone proves little. `status` shows configuration and the last call separately. `logs` shows up to 20 recent calls per client with UTC time, provider, action, outcome, tool latency and output length. The receipts omit URLs, keywords, page text and secrets. A failed read also leaves a receipt.
 
-## Read one URL or search the web
-
-For a page-specific question, try “Open this URL and use only what the page says. If the page does not answer the question, say so. Do not search or follow links.” For research, ask Codex to search as usual.
-
-Codex keeps your [native search settings](https://developers.openai.com/codex/config-reference/), including disabled search. If you use ChatGPT sign-in, the same account and plan apply. No separate API key is needed. On Codex 0.172.0 both supplied URLs went to Moli and the keyword query used native search. Native search also exposes page reads, so check receipts to see which reader handled a request.
-
-**No skill or plugin is required.** Scripts and other hosts that inherit PATH and invoke `claude` by name use the same launcher. If a host uses a fixed executable, set its Claude executable to the absolute path of `~/.moli-web/shims/claude`. Hosts that cannot change their bundled executable may bypass the integration. VS Code needs a separate adapter for its bundled CLI. The model still decides when to use a web tool.
-
-Run the installer again to upgrade from 0.2.0. Set `MOLI_SEARCH_PROVIDER` **at installation** to change the default. For example, `MOLI_SEARCH_PROVIDER=off ./install.sh install --client codex` disables native web and exposes only open and find. The other opt-ins also disable native web in Codex and add search to the Moli tool. Choose `moli` for DuckDuckGo or `openai` for the separate alpha API. For the latter, supply `MOLI_OPENAI_API_KEY` when launching Codex. A key alone never activates search. Other hosts control their own built-in tools.
-
 ## Eight worked examples
 
-[Download the interactive comparison](cases.html) and open it in a browser to switch between Codex process, Codex child and Claude Code. Each example shows the category average, the recorded calls, the output and the time and token costs for one question.
+[Download the interactive comparison](cases.html) and open it in a browser to switch between Codex subagents, Claude Code and Codex processes. Each example shows the category average, the recorded calls, the output and the time and token costs for one question.
 
 These cases highlight differences in answers or cost. Use the category figures to judge typical performance. Time includes failed attempts.
 
@@ -143,14 +162,14 @@ Each method answered the same 811 questions. A pass required the expected JSON a
 
 | Client | Reader | Correct | Tokens per question (mean / P50 / P95) | Seconds per question (mean / P50 / P95) |
 | --- | --- | ---: | ---: | ---: |
-| Codex process | Built-in | 364 / 811 (44.9%) | 40,181 / 38,244 / 62,998 | 19.59 / 17.85 / 30.50 |
-| Codex process | Moli | 589 / 811 (72.6%) | 28,460 / 24,800 / 48,885 | 21.43 / 21.10 / 35.81 |
-| Codex child | Built-in | 361 / 811 (44.5%) | 36,197 / 29,219 / 60,948 | 12.33 / 9.62 / 23.08 |
-| Codex child | Moli | 598 / 811 (73.7%) | 27,543 / 24,609 / 48,171 | 15.96 / 14.30 / 30.37 |
+| Codex subagent | Built-in | 361 / 811 (44.5%) | 36,197 / 29,219 / 60,948 | 12.33 / 9.62 / 23.08 |
+| Codex subagent | Moli | 598 / 811 (73.7%) | 27,543 / 24,609 / 48,171 | 15.96 / 14.30 / 30.37 |
 | Claude Code | Built-in | 394 / 811 (48.6%) | 23,149 / 16,132 / 48,791 | 8.99 / 7.93 / 16.41 |
 | Claude Code | Moli | 599 / 811 (73.9%) | 20,077 / 15,928 / 46,262 | 12.05 / 10.47 / 23.66 |
+| Codex process | Built-in | 364 / 811 (44.9%) | 40,181 / 38,244 / 62,998 | 19.59 / 17.85 / 30.50 |
+| Codex process | Moli | 589 / 811 (72.6%) | 28,460 / 24,800 / 48,885 | 21.43 / 21.10 / 35.81 |
 
-Across all 811 questions, mean time rose by 9.4% for Codex processes, 29.5% for Codex children and 33.9% for Claude Code. Mean token use fell by 29.2%, 23.9% and 13.3% respectively. Compare readers within a pair. All answers used GPT-6 Luna. Codex processes include startup time. Codex children exclude the GPT-6.3 Astra parent, whose usage is listed separately in the report. Claude Code includes both the parent and its built-in web-fetch agent. Tokens include cached input once. These figures cover completed cases on Moli 1.1.36. Live pages can change. The test host lacked Poppler. All nine document questions that passed only in the native Codex process arm required PDF reads. Install Poppler before using Moli with PDFs.
+Mean time grew by 29.5% for Codex subagents, 33.9% for Claude Code and 9.4% for Codex processes. Mean token use fell by 23.9%, 13.3% and 29.2% respectively. Compare readers within a pair. All answers used GPT-6 Luna. Codex processes include startup time. Codex subagents exclude the GPT-6.3 Astra parent, whose usage is listed separately in the report. Claude Code includes both the parent and its built-in web-fetch agent. Tokens include cached input once. These figures cover completed cases on Moli 1.1.36. Live pages can change. For PDFs, install Poppler first. The benchmark ran without it, so these results understate what Moli can read with a PDF parser.
 
 To distribute a standalone installer without repository access, run `node bundle.mjs > moli-web-fetch.sh` and share that file.
 

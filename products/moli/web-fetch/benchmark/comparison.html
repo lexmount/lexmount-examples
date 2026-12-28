@@ -1,0 +1,12 @@
+<main>
+<section id="overall-ranking"><div class="row"><h2>总体结果</h2><div id="metric" class="tabs" aria-label="统计口径"></div></div>
+<p class="hint">每行均为 <b>原版 → Moli</b>。时间和 token 按每题统计，包含失败题。切换统计口径会同步更新分类表。</p>
+<div id="overall"></div>
+{takeaway}
+<details><summary>用量口径、分派开销和总 token</summary><p>进程组计入启动时间，Claude Code 包含主代理和 WebFetch 子代理。Codex 子代理只统计子任务。缓存输入计一次。P50 为中位数，P95 取升序排列中第 95% 个位置，向上取整。</p>
+<div id="costs"></div>{accounting}</details></section>
+<section id="results"><div class="row"><h2>{categories}</h2><div id="pair" class="tabs"></div></div>
+<div class="row"><p class="hint">每行均为 <b>原版 → Moli</b>。点类别看实例。通过率差值用百分点表示，耗时和用量显示相对变化。</p><label>排序　<select id="order"><option value="fixed">按类别</option><option value="rate">通过率提升优先</option><option value="seconds">省时优先</option><option value="tokens">省 token 优先</option></select></label></div>
+<div id="breakdown"></div><p class="hint">网页内嵌媒体考查页面上的链接或属性，直接媒体文件考查文件本身。</p></section>
+<section id="examples"><div class="row"><h2>同一道题，两条读取路径</h2><div id="clients" class="tabs"></div></div>
+<p class="hint">{selection}</p><div id="choices"></div><div id="trace"></div></section>

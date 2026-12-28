@@ -1,5 +1,7 @@
 # 复现 Web Extract 评测
 
+两个入口默认使用同一套离线对比报告。总览和分类可切换均值、P50、P95，点类别可查看逐题动作和答案。新报告复用 [comparison.py](comparison.py) 和相邻的 HTML、CSS、JS，结论和案例由本轮数据决定。
+
 [English](README.md) · **简体中文** · [结果和八类案例](../README.zh-CN.md#六组结果)
 
 在本目录运行。只想看案例可以直接在浏览器打开 [cases.html](../cases.html)。已有评测包时，下面的命令可重算结果，无需模型额度。首次使用 uv 时可能需要联网安装依赖。

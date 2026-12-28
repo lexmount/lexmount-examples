@@ -2,6 +2,10 @@
 
 [All products](../../README.md) · **English** · [简体中文](README.zh-CN.md)
 
-[Moli](https://github.com/lexmount/moli) runs locally. [Read pages from an agent or shell](web-fetch/) and compare the results on static sites, JavaScript pages and sites with access checks.
+[Use Moli Web Fetch in place of the built-in reader in Codex or Claude Code](web-fetch/)
+
+Can you see a review on a product page that your agent can’t find? Let Moli load the page locally and pass the text back to your agent.
+
+On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%** passing with **23.9% fewer tokens** per question. Claude Code went from **48.6% to 73.9%** with **13.3% fewer tokens**. Mean time rose by 3.63 s and 3.06 s per question, respectively.
 
 [Docs](https://github.com/lexmount/moli) · [Add an example](../../CONTRIBUTING.md) · [Suggest a task](https://github.com/lexmount/lexmount-examples/issues/new?template=example.md&title=%5Bmoli%5D%20)
