@@ -914,3 +914,23 @@ test('Codex can opt into OpenAI and switch back without persisting the secret', 
     }
   }
 });
+
+test('Codex login stays local to Codex and switching off disables all readers', t => {
+  const {home,run}=fixture(t);
+  const host=join(home,'.workbuddy/mcp.json');
+  mkdirSync(join(home,'.workbuddy'),{recursive:true});
+  assert.equal(run('install').status,0);
+  const dir=join(home,'.moli-web');
+  const setup=fileURLToPath(new URL('../setup.mjs',import.meta.url));
+  for(const provider of ['moli','codex','off']){
+    const env={HOME:home,PATH:home+':'+process.env.PATH,MOLI_SEARCH_PROVIDER:provider};
+    const result=spawnSync(process.execPath,[setup,'install'],{env,cwd:home,encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);
+    const shared=provider==='codex'?'moli':provider;
+    for(const f of [host,join(dir,'mcp.json')])
+      assert.equal(JSON.parse(readFileSync(f)).mcpServers.moli.env.MOLI_SEARCH_PROVIDER,shared);
+    const state=JSON.parse(readFileSync(join(dir,'install.json')));
+    assert.equal(state.readerSearch,shared);
+    assert.equal(state.codexSearch,provider);
+  }
+});

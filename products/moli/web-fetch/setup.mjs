@@ -958,7 +958,7 @@ else if (refresh) {
   let plans;
   if (requested === 'codex' && !(project ? existsSync(launcher) : previous.codex))
     throw Error('Codex login search requires the Codex client.');
-  if (requested && requested !== 'codex' && previous.codexSearch !== 'codex' && requested !== previous.readerSearch) {
+  if (requested && requested !== 'codex' && requested !== previous.readerSearch) {
     if (!isDeepStrictEqual(spec, entry(spec.env?.MOLI_BINARY, previous.readerSearch)))
       throw Error('Check the modified MCP registration in ' + portable);
     spec.env.MOLI_SEARCH_PROVIDER = requested;
