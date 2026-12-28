@@ -893,7 +893,9 @@ test('Codex can opt into OpenAI and switch back without persisting the secret', 
     const setup = fileURLToPath(new URL('../setup.mjs',import.meta.url));
     const dir = join(project ? cwd : home, '.moli-web');
     const settings = project ? join(dir,'codex') : config;
-    for (const provider of ['openai',undefined,'moli','off']) {
+    let active;
+    for (const provider of ['openai',undefined,'codex',undefined,'moli','off']) {
+      if (provider) active=provider;
       const env = {HOME:home,PATH:home+':'+process.env.PATH,MOLI_OPENAI_API_KEY:'private-test-value'};
       if (provider) env.MOLI_SEARCH_PROVIDER=provider;
       const args = [setup,'install',...(project?['--scope','project']:[])];
@@ -902,11 +904,33 @@ test('Codex can opt into OpenAI and switch back without persisting the secret', 
       assert.equal(result.status,0,result.stderr);
       const text=readFileSync(settings,'utf8');
       assert.match(text,/web_search\s*=\s*"disabled"/);
-      assert.ok(text.includes('MOLI_SEARCH_PROVIDER='+JSON.stringify(provider||'openai')) ||
-        text.includes('MOLI_SEARCH_PROVIDER = '+JSON.stringify(provider||'openai')));
-      assert.equal(text.includes('["MOLI_OPENAI_API_KEY"]'),!provider || provider==='openai');
+      assert.ok(text.includes('MOLI_SEARCH_PROVIDER='+JSON.stringify(active)) ||
+        text.includes('MOLI_SEARCH_PROVIDER = '+JSON.stringify(active)));
+      assert.equal(text.includes('["MOLI_OPENAI_API_KEY"]'),active==='openai');
+      assert.equal(text.includes('MOLI_CODEX_HOME'),active==='codex');
+      assert.doesNotMatch(readFileSync(join(dir,'mcp.json'),'utf8'),/MOLI_CODEX_HOME|"codex"/);
       for (const path of [settings,join(dir,'mcp.json'),join(dir,'install.json')])
         assert.doesNotMatch(readFileSync(path,'utf8')+result.stdout+result.stderr,/private-test-value/);
     }
+  }
+});
+
+test('Codex login stays local to Codex and switching off disables all readers', t => {
+  const {home,run}=fixture(t);
+  const host=join(home,'.workbuddy/mcp.json');
+  mkdirSync(join(home,'.workbuddy'),{recursive:true});
+  assert.equal(run('install').status,0);
+  const dir=join(home,'.moli-web');
+  const setup=fileURLToPath(new URL('../setup.mjs',import.meta.url));
+  for(const provider of ['moli','codex','off']){
+    const env={HOME:home,PATH:home+':'+process.env.PATH,MOLI_SEARCH_PROVIDER:provider};
+    const result=spawnSync(process.execPath,[setup,'install'],{env,cwd:home,encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);
+    const shared=provider==='codex'?'moli':provider;
+    for(const f of [host,join(dir,'mcp.json')])
+      assert.equal(JSON.parse(readFileSync(f)).mcpServers.moli.env.MOLI_SEARCH_PROVIDER,shared);
+    const state=JSON.parse(readFileSync(join(dir,'install.json')));
+    assert.equal(state.readerSearch,shared);
+    assert.equal(state.codexSearch,provider);
   }
 });

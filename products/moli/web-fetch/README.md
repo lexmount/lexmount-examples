@@ -50,6 +50,10 @@ For one project, use `./.moli-web/mcp.json` or start `./.moli-web/codex` or `./.
 
 **Moli handles keyword search by default.** Only `search` sends keywords to DuckDuckGo. No extra account, API key or model session is required. Results use context in your current session. If the engine requests human verification, the tool reports an error. It never switches to native search. You can still supply a URL directly.
 
+**Use your Codex login for keyword search (beta).** With the latest installer, run `MOLI_SEARCH_PROVIDER=codex sh moli-web-fetch.sh` and restart Codex. To switch back, replace `codex` with `moli`. For a project installation, append `install --scope project` in that project. Updates without the variable keep your choice.
+
+On macOS and Ubuntu the adapter runs in Node.js. Only the Moli browser needs a platform build. On each search the local MCP server reads the access token and account ID from [Codex’s private login file](https://developers.openai.com/codex/auth/) (`$CODEX_HOME/auth.json`, normally `~/.codex/auth.json`) and sends the keywords to OpenAI’s Codex search endpoint. No extra API key or model turn is required. Account limits apply. The endpoint is experimental. Keychain-only logins are unsupported. If access expires, sign in again in Codex. Search errors never switch providers. Moli still handles `open` and `find`.
+
 **Optional OpenAI search.** Run `MOLI_SEARCH_PROVIDER=openai sh moli-web-fetch.sh install --client codex`. Use a secret manager to set `MOLI_OPENAI_API_KEY` to your OpenAI project key in the environment that launches Codex, then restart it. Keep the key out of prompts and configuration files.
 
 Only `search` uses [OpenAI’s standalone search endpoint](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/codex-api/src/endpoint/search.rs). Your project needs access and may incur charges. This alpha endpoint can change. Errors are reported without switching providers. Moli still handles `open` and `find` locally. To switch back, replace `openai` with `moli` in the install command.

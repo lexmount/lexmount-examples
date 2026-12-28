@@ -50,6 +50,10 @@ macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型�
 
 **默认由 Moli 搜索。** 只有 `search` 会把关键词发给 DuckDuckGo。无需额外账号或 API 密钥，也不会为搜索再启动一个模型。搜索结果会占用当前会话的上下文。遇到验证码时工具会报错，不会切回 Codex 原生工具。你仍可直接提供网址。
 
+**用 Codex 已登录的 ChatGPT 账号搜索（Beta）**　下载最新版安装脚本，运行 `MOLI_SEARCH_PROVIDER=codex sh moli-web-fetch.sh`，重启 Codex。切回默认搜索时把 `codex` 改为 `moli`。项目安装请在原目录追加 `install --scope project`。更新时不传变量，保留原选择。
+
+macOS 和 Ubuntu 共用同一份 Node.js 代码，只有 Moli 浏览器需要匹配系统和架构。每次搜索时，本机 MCP 服务从 [Codex 登录文件](https://developers.openai.com/codex/auth/)（默认 `~/.codex/auth.json`，可由 `CODEX_HOME` 指定目录）读取访问令牌和账号 ID，把关键词发给 OpenAI 的 Codex 搜索接口。无需另配 API 密钥或再发起一轮模型对话，仍受账号额度限制。接口处于试验阶段，暂不支持只保存在系统钥匙串里的登录。登录过期时请在 Codex 重新登录。搜索失败不会切换服务，`open` 和 `find` 仍由 Moli 执行。
+
 **可选的 OpenAI 搜索**　运行 `MOLI_SEARCH_PROVIDER=openai sh moli-web-fetch.sh install --client codex`。通过密钥管理器把 OpenAI 项目密钥设为启动 Codex 时的环境变量 `MOLI_OPENAI_API_KEY`，然后重启。请勿把密钥写进提示词或配置文件。
 
 只有 `search` 会访问 [OpenAI 的独立搜索接口](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/codex-api/src/endpoint/search.rs)。项目需要有访问权限，可能单独计费。接口仍处于 alpha 阶段，调用失败会直接报错。`open` 和 `find` 仍由 Moli 在本机执行。切回默认搜索时将命令中的 `openai` 改成 `moli`。
