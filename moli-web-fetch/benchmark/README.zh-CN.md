@@ -12,7 +12,7 @@ uv run page_report.py --bundle ~/Downloads/pages.zip --out results/review
 
 在 macOS 或 Linux 上安装 Python 3.11+、uv、Node.js 18+、Moli、Claude Code 和 Codex。参考环境使用 Node.js 24.2.0、Moli 1.1.36、Claude Code 2.1.357、Codex 0.172.0，未安装 Poppler。建议在独立测试环境中运行。
 
-登录可用 GPT-6.3 Astra 和 GPT-6 Luna 的 Codex 账号。Claude Code 的适配器需要有 GPT-6 Luna 权限的官方 OpenAI 项目密钥，通过当前终端的 `OPENAI_API_KEY` 传入。清除冲突的服务地址。若 Moli 不在 PATH 中，请设置 `MOLI_BINARY`。脚本不会自动加载仓库里的 .env 文件。
+登录可用 GPT-6.3 Astra 和 GPT-6 Luna 的 Codex 账号。Claude Code 的适配器需要有 GPT-6 Luna 权限的官方 OpenAI 项目密钥，通过当前终端的 `OPENAI_API_KEY` 传入。此密钥用于评测中的模型调用，日常使用不需要。原评测选择了 OpenAI 搜索，六组均未搜索。若需保持该配置，实跑前设置 `export MOLI_SEARCH_PROVIDER=openai`，评测脚本才会把模型密钥传给搜索接口。清除冲突的服务地址。若 Moli 不在 PATH 中，请设置 `MOLI_BINARY`。脚本不会自动加载仓库里的 .env 文件。
 
 ```sh
 ./pages.sh 1 results/smoke

@@ -46,6 +46,7 @@ const editor = join(
   'Code/User/settings.json',
 );
 const launcher = join(DIR, 'codex'),
+  shim = join(DIR, 'shims', 'claude'),
   editorWrapper = join(DIR, 'claude-vscode'),
   wrapper = join(DIR, project ? 'claude' : 'claude-wrapper'),
   mcp = join(DIR, 'claude-mcp.json');
@@ -62,7 +63,7 @@ function has(name) {
     try {
       accessSync(candidate, constants.X_OK);
       const real = realpathSync(candidate);
-      if (dirname(real).endsWith('/.moli-web') || !statSync(real).isFile()) continue;
+      if (/\/\.moli-web(?:\/shims)?$/.test(dirname(real)) || !statSync(real).isFile()) continue;
       return candidate;
     } catch {
       continue;
@@ -170,13 +171,22 @@ exec "$binary" ${quote('--mcp-config=' + mcp)} "$@"
 esac`,
     );
   if (settings) save(editor, settings);
+  // PATH is inherited by processes that do not import shell functions.
+  save(shim, `#!/bin/sh
+set -eu
+case "\${1:-}" in
+  mcp|plugin|plugins|update|upgrade|install|doctor|auth|login|logout|setup-token|agents|help|--help|-h|--version|-v)
+    ${resolveCli}
+    exec "$binary" "$@" ;;
+  *) exec ${quote(wrapper)} "$@" ;;
+esac
+`);
+  chmodSync(shim, 0o700);
   const block = `${begin}
-function claude {
-  case "\${1:-}" in
-    mcp|plugin|plugins|update|upgrade|install|doctor|auth|login|logout|setup-token|agents|help|--help|-h|--version|-v) command claude "$@" ;;
-    *) "$HOME/.moli-web/claude-wrapper" "$@" ;;
-  esac
-}
+case "$PATH" in
+  "$HOME/.moli-web/shims:"*) ;;
+  *) export PATH="$HOME/.moli-web/shims:$PATH" ;;
+esac
 ${end}
 `;
   const files = shellFiles();
@@ -186,7 +196,7 @@ ${end}
       f,
       old +
         (old && !old.endsWith('\n') ? '\n' : '') +
-        (f === rcs[4] ? block.replace('function claude', 'claude()') : block),
+        block,
     );
   }
 }
@@ -451,9 +461,10 @@ function uninstall() {
     files.push(launcher);
     if (read(join(DIR, '.gitignore')) === '*\n') files.push(join(DIR, '.gitignore'));
   }
+  if (previous.shim) files.push(shim);
   if (previous.downloaded) files.push(managed);
   for (const f of files) rmSync(f, { force: true });
-  for (const f of [dirname(managed), DIR]) {
+  for (const f of [dirname(managed), ...(previous.shim ? [dirname(shim)] : []), DIR]) {
     try {
       rmdirSync(f);
     } catch (e) {
@@ -483,13 +494,21 @@ function applySettings(files, change) {
       const prior = before.get(file);
       try {
         if (read(file) !== value) throw Error('Concurrent edit in ' + file);
-        if (prior === null) rmSync(file, { force: true });
-        else {
+        if (prior === null) {
+          rmSync(file, { force: true });
+        } else {
           if (read(file) !== prior.text) save(file, prior.text);
           if ((statSync(file).mode & 0o777) !== prior.mode) chmodSync(file, prior.mode);
         }
       } catch (rollbackError) {
         errors.push(rollbackError);
+      }
+    }
+    if (files.includes(shim) && !previous.shim && existsSync(dirname(shim))) {
+      try {
+        rmdirSync(dirname(shim));
+      } catch (cleanupError) {
+        errors.push(cleanupError);
       }
     }
     if (errors.length > 1) throw new AggregateError(errors, 'Could not restore all settings');
@@ -527,6 +546,8 @@ async function configure(client) {
     throw Error('Existing mcp_servers.moli in ' + config);
   if (!project && cc && !['bash', 'zsh'].includes((process.env.SHELL || 'zsh').split('/').pop()))
     throw Error('Use Bash or Zsh, or install with --scope project.');
+  if (cc && !project && !previous.shim && existsSync(dirname(shim)))
+    throw Error('Existing launcher directory: ' + dirname(shim));
   const settings = !project && cc && existsSync(dirname(editor)) ? editorText() : null;
   const created = previous.created || (cc ? [...rcs, editor].filter((f) => !existsSync(f)) : undefined);
   let moli = process.env.MOLI_BINARY || has('moli') || [join(HOME, '.local/bin/moli'), managed].find(existsSync);
@@ -564,7 +585,7 @@ async function configure(client) {
   const files = [manifest, join(DIR, 'server.mjs'), join(DIR, 'setup.mjs')];
   if (project) files.push(join(DIR, '.gitignore'));
   if (cx) files.push(...(project ? [launcher] : [state, config]));
-  if (cc) files.push(wrapper, mcp, ...(project ? [] : shellFiles()));
+  if (cc) files.push(wrapper, mcp, ...(project ? [] : [shim, ...shellFiles()]));
   if (settings) files.push(editorWrapper, editor);
   applySettings(files, () => {
     if (staging || HERE !== realpathSync(DIR))
@@ -575,6 +596,7 @@ async function configure(client) {
       q({
         ...previous,
         created,
+        shim: (!project && cc) || previous.shim,
         codex: cx && !project ? config : previous.codex,
         editor: settings ? editor : previous.editor,
       }),
@@ -595,7 +617,7 @@ function reportInstall({ cx, cc, settings }) {
       : '— restart clients, then run node ~/.moli-web/setup.mjs verify.',
   );
   if (cx)
-    console.log('Search needs MOLI_OPENAI_API_KEY or MOLI_SEARCH_PROVIDER=moli. Reading URLs needs neither.');
+    console.log('Codex web: no extra key needed. Default search uses Moli with DuckDuckGo unless OpenAI is configured.');
 }
 const [arg, value, ...extra] = args;
 if (action === 'resolve-claude' || action === 'resolve-codex') {

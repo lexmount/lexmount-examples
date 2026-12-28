@@ -28,7 +28,9 @@ test('install is repeatable and uninstall restores both clients', () => {
   const go = (a) => { const r = spawnSync(process.execPath, [join(root, 'setup.mjs'), a], { env }); assert.equal(r.status, 0, r.stderr.toString()); };
   go('install'); const once = readFileSync(join(home, '.codex/config.toml'), 'utf8'); go('install');
   assert.equal(readFileSync(join(home, '.codex/config.toml'), 'utf8'), once); assert.equal(once.match(/^web_search/gm).length, 1);
-  assert.equal(readFileSync(join(home, '.zshrc'), 'utf8').match(/function claude/g).length, 1);
+  const active = spawnSync('/bin/bash', ['-c', '. "$HOME/.zshrc"; . "$HOME/.zshrc"; printf %s "$PATH"'], {env});
+  const route = join(home, '.moli-web/shims');
+  assert.equal(active.stdout.toString(), route + ':' + env.PATH);
   const extra = join(home, '.moli-web', 'notes');
   writeFileSync(extra, 'keep');
   go('uninstall');

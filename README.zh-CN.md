@@ -1,8 +1,10 @@
 # Lexmount 示例库
 
-[English](README.md) · **简体中文**　|　[示例目录](#示例目录) · [参与贡献](CONTRIBUTING.md) · [版本记录](CHANGELOG.md)
+[English](README.md) · **简体中文**　|　[示例目录](#示例目录) · [参与贡献](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [v0.1.0](https://github.com/lexmount/lexmount-examples/releases/tag/v0.1.0) · [Apache-2.0](LICENSE)
 
 这里收录 [Lexmount](https://browser.lexmount.com) 产品的可运行示例。每个示例都说明如何接入、如何确认生效，以及如何恢复原状。
+
+**全局安装**　已有 Node.js 18+ 和 curl？下载[独立脚本](https://github.com/lexmount/lexmount-examples/releases/download/v0.1.0/moli-web-fetch.sh)，运行 `sh moli-web-fetch.sh`，重开终端后运行 `node ~/.moli-web/setup.mjs verify`。默认搜索由 Moli 读取 DuckDuckGo，无需另配密钥。只想试用可选下方的项目模式。
 
 ## 示例目录
 

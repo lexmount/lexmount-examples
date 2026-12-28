@@ -26,8 +26,8 @@ esac`, {mode:0o755});
   const input = requests.map((args,id)=>JSON.stringify({jsonrpc:'2.0',id,method:id?'tools/call':'tools/list',params:{name:'web',arguments:args}})).join('\n')+'\n';
   const LOG = join(dir,'calls');
   const child = spawnSync(process.execPath,[fileURLToPath(new URL('../server.mjs',import.meta.url)),'--tools','web'],
-    { input, env:{MOLI_BINARY:binary,PATH:dir,LOG,MOLI_SEARCH_PROVIDER:"moli",
-      MOLI_OPENAI_API_KEY:'sk-proj-test', OPENAI_API_KEY:'unrelated'} });
+    { input, env:{MOLI_BINARY:binary,PATH:dir,LOG,
+      OPENAI_API_KEY:'unrelated'} });
   assert.equal(child.status,0,child.stderr.toString());
   const rows = child.stdout.toString().trim().split('\n').map(JSON.parse).sort((a,b)=>a.id-b.id).map(r=>r.result);
   assert.deepEqual(rows[0].tools.map(t=>t.name),['web']);
@@ -40,7 +40,7 @@ esac`, {mode:0o755});
   assert.doesNotMatch(calls,/secondary/);
 });
 
-test('the default search sends only the query to the Codex search endpoint', async t => {
+test('the optional OpenAI search sends only the query to the Codex search endpoint', async t => {
   const { searchOpenAI } = await import('../server.mjs');
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -62,13 +62,13 @@ test('the default search sends only the query to the Codex search endpoint', asy
 });
 
 test('search fails closed without a key or with an unknown provider', () => {
-  for (const provider of [undefined, 'unexpected']) {
+  for (const provider of ['openai', 'unexpected']) {
     const args = { action:'search', query:'example' };
     const input = JSON.stringify({jsonrpc:'2.0', id:1, method:'tools/call', params:{name:'web',arguments:args}})+'\n';
     const child = spawnSync(process.execPath,[fileURLToPath(new URL('../server.mjs',import.meta.url)), '--tools','web'],
       {input,env:{MOLI_SEARCH_PROVIDER:provider, PATH:''}});
     const result = JSON.parse(child.stdout).result;
     assert.equal(result.isError, true);
-    assert.match(result.content[0].text,provider ? /MOLI_SEARCH_PROVIDER/ : /API_KEY/);
+    assert.match(result.content[0].text,provider !== 'openai' ? /MOLI_SEARCH_PROVIDER/ : /API_KEY/);
   }
 });

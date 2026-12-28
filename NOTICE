@@ -1,0 +1,11 @@
+Lexmount Examples
+Copyright 2026 Lexmount
+
+The Apache License 2.0 applies to the original code and documentation in this
+repository. Third-party products, websites and their content remain subject to
+their respective terms. The examples do not redistribute the Moli, Claude Code
+or Codex executables.
+
+The Web Extract examples use questions from the Lexmount LexBench Web Extract
+dataset (https://huggingface.co/datasets/Lexmount/LexBench-Web-Extract).
+The case viewer identifies the source pages used for the recorded answers.
