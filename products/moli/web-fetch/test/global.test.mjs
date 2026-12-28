@@ -526,7 +526,7 @@ test('verification stops before requesting a model if the effective server is mi
       env: { HOME: home, PATH: home + ':' + process.env.PATH, TEST_SERVER_OVERRIDE: JSON.stringify(change) },
     });
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /required Moli web server/);
+    assert.match(result.stderr, /required Moli Web Fetch server/);
     assert.ok(!existsSync(join(home, 'request-started')));
   }
 });

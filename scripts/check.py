@@ -34,6 +34,18 @@ def metrics(name):
     return [line.split("|")[3:] for line in lines if re.match(r"^\| (Codex |Claude Code \|).* / 811 ", line)]
 
 
+# Both prompts must work when copied without the surrounding guide.
+for name in ("README.md", "README.zh-CN.md"):
+    guide = (reader / name).read_text()
+    prompts = re.findall(r"^> (.+)$", guide, re.MULTILINE)
+    if len(prompts) < 2 or not all("Moli Web Fetch" in p for p in prompts[:2]):
+        raise SystemExit(f"{name}: identify Moli Web Fetch in the install and restore prompts")
+    for client in ("codex", "claude"):
+        diagram = f"moli-web-fetch-{client}.webp"
+        if not re.search(r"!\[[^\]]+\]\(" + re.escape(diagram) + r"\)", guide):
+            raise SystemExit(f"{name}: missing inline {client} diagram")
+
+
 english = metrics("README.md")
 if len(english) != 6 or english != metrics("README.zh-CN.md"):
     raise SystemExit("Expected the same six Web Extract results in both languages")

@@ -1,5 +1,10 @@
 # Changelog · 版本记录
 
+## 0.3.2 — 2026-12-28
+
+- Moli Web Fetch now has the same name in setup, MCP clients and reports. The guide links directly to both diagrams and the demo covers all six results.
+- 安装器、MCP 客户端和报告统一显示 Moli Web Fetch。指南增加两张原理图的独立入口，演示视频更新为六组结果。
+
 ## 0.3.1 — 2026-12-28
 
 - Register Moli in empty MCP profiles and restore the original file on removal. Codex setup and status now report the installed search mode.

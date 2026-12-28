@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Web Extract · Eight paired cases</title>
+<title>Moli Web Fetch · Web Extract · Eight paired cases</title>
 <style>
 body{background:#f6f8fb;margin:0 auto;padding:3vw;max-width:1160px;font:16px/1.55 system-ui,sans-serif;color:#17212b}
 *{box-sizing:border-box}
@@ -44,7 +44,7 @@ body{background:#f6f8fb;margin:0 auto;padding:3vw;max-width:1160px;font:16px/1.5
 #examples .ex-node:last-child strong{color:var(--ink,#17212b)}
 #examples .ex-meters{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin:18px 0 12px;border-top:1px solid var(--edge);padding-top:16px}
 #examples .ex-meter{font-size:14px}
-#examples .ex-bar{display:grid;grid-template-columns:83px 1fr 74px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+#examples .ex-bar{display:grid;grid-template-columns:110px 1fr 74px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
 #examples .ex-bar i{background:var(--wash);border-radius:3px;overflow:hidden;height:10px}
 #examples .ex-bar b{display:block;height:100%;background:var(--violet,#6756d8)}
 #examples .ex-bar:last-child b{background:var(--blue)}
@@ -72,7 +72,7 @@ body{background:#f6f8fb;margin:0 auto;padding:3vw;max-width:1160px;font:16px/1.5
 #examples .ex-path{display:flex;flex-direction:column;gap:5px}
 #examples .ex-route{width:100%}
 #examples button{padding:7px 8px;font-size:13px}
-#examples .ex-bar{grid-template-columns:67px 1fr 66px}
+#examples .ex-bar{grid-template-columns:100px 1fr 66px}
 }
 </style>
 <div class="wrap">
@@ -1568,14 +1568,14 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 function names(){return [L('Codex 进程','Codex process'),L('Codex 子代理','Codex subagent'),'Claude Code']}
 function topics(){
 return [
- [L('静态网站','Static sites'),L('ConfigMap 能存多少数据？','How much can a ConfigMap store?'),L('找出容量上限、文本字段和二进制字段。','Find the limit and the field names for text and binary data.'),'1 MiB · data · binaryData',L('六组都答对。原版能直接读到文档，Moli 的主要收益是减少上下文用量。此题少用 token，未必更快。','All six runs passed. The original reader could already access the documentation. A smaller context did not always translate into a faster answer.')],
- [L('动态网站','Dynamic sites'),L('商品评价列表的第一条评论是什么？','What does the first product review say?'),L('按页面顺序取第一条评价，不能用网页标题代替。','Return the first review in page order, not the page title.'),'“Unique flavor and great energy boost…”',L('原版拿到页面却没提取出评论。Moli 返回的正文包含第一条评价，三组都取到了正确文本。','The original tools opened the page but did not extract a review. The first review appeared in Moli’s rendered text for all three pairs.')],
- [L('热门网站','Popular sites'),L('钉钉首页给出了哪四项客户成效？','Which four figures did DingTalk report?'),L('从客户案例区提取四项指标及对应数字。','Read the four customer results from the homepage.'),'2亿+ · 70% · 90% · 600+',L('打开首页不等于取到了案例区。原版三次都返回空列表，Moli 三次都列全了四项指标。','Opening the homepage did not yield the customer results. Each original run returned an empty list. All three Moli runs found the four figures.')],
- [L('风控网站','Access checks'),L('Science Olympiad 的 B 组有哪些项目？','Which events are listed for Division B?'),L('从赛事 Wiki 提取 B 组完整清单，避免混入其他组别。','Extract the full Division B list from the event wiki.'),L('23 项 · 包括 Botany、Circuit Lab','23 events including Botany and Circuit Lab'),L('两次原生 Codex 读取都停在验证页。Moli 读到了赛事表格，但三组用时都增加了。这次成功不保证其他受限网站也能读取。','Both native Codex runs reached a challenge page. Moli returned the event table but took longer in all three pairs. Other access checks may behave differently.')],
- [L('文章','Articles'),L('这篇文章报告的恢复时间缩短了多少？','How did browser resume time change?'),L('从原帖找出内存页大小和浏览器恢复时间的前后值。','Read the old and new memory page sizes and resume times in the post.'),'4 KB → 2 MB · 9.8 s → 3.1 s',L('原版没有拿到可用正文。Moli 返回了四个数值，三组都花了更长时间。9.8 秒和 3.1 秒是原帖数据，与本题用时无关。','No original run returned usable text. Moli recovered all four values, taking longer in every pair. The 9.8 s and 3.1 s figures come from the post.')],
- [L('文档正文','Documents'),L('BERT 的两个版本各有多少层和参数？','How do BERT Base and Large differ?'),L('从论文 PDF 提取层数、隐藏维度、注意力头数和参数量。','Extract layers, hidden size, attention heads and parameters from the paper.'),'Base 12 / 768 / 12 / 110M · Large 24 / 1024 / 16 / 340M',L('原版三组都答对。评测机缺少 Poppler 的 pdftotext，Moli 读不到 PDF 正文。失败返回得更快，不代表提取效率更高。','All native runs passed. The host lacked Poppler’s pdftotext, so Moli could not read the PDF. An earlier failure saves time without delivering an answer.')],
- [L('网页内嵌媒体','Media pages'),L('Blender 下载目录里的压缩包有多大？','How large is the Blender archive?'),L('在目录中匹配 1080p、30 fps、normal 对应的 ZIP，单位为字节。','Match the normal 1080p 30 fps ZIP in the listing and report bytes.'),L('275,524,128 字节','275,524,128 bytes'),L('目标数字就在下载目录这一行。Moli 提取了文件名旁的字节数，整个过程不需要下载或解码视频。','The answer was next to the filename in the HTML listing. Reading the directory required no video decoding.')],
- [L('直接媒体文件','Media files'),L('这个 WebM 的音轨是什么格式？','What audio stream is in this WebM?'),L('网址直接指向文件。找出流编号、编码、采样率和声道数。','Read the stream index, codec, sample rate and channel count from the file.'),L('流 1 · Vorbis · 44,100 Hz · 双声道','Stream 1 · Vorbis · 44,100 Hz · stereo'),L('只有 Claude Code 原版答对。Moli 报告文件为二进制，无法提取文本。读网页上的文件信息与解析文件本身是两种任务。','Only native Claude Code passed. Moli reported a binary file with no readable text. Reading a directory entry and parsing a media stream are different tasks.')]
+ [L('静态网站','Static sites'),L('ConfigMap 能存多少数据？','How much can a ConfigMap store?'),L('找出容量上限、文本字段和二进制字段。','Find the limit and the field names for text and binary data.'),'1 MiB · data · binaryData',L('六组都答对。原版能直接读到文档，Moli Web Fetch 的主要收益是减少上下文用量。此题少用 token，未必更快。','All six runs passed. The original reader could already access the documentation. A smaller context did not always translate into a faster answer.')],
+ [L('动态网站','Dynamic sites'),L('商品评价列表的第一条评论是什么？','What does the first product review say?'),L('按页面顺序取第一条评价，不能用网页标题代替。','Return the first review in page order, not the page title.'),'“Unique flavor and great energy boost…”',L('原版拿到页面却没提取出评论。Moli Web Fetch 返回的正文包含第一条评价，三组都取到了正确文本。','The original tools opened the page but did not extract a review. The first review appeared in Moli Web Fetch’s rendered text for all three pairs.')],
+ [L('热门网站','Popular sites'),L('钉钉首页给出了哪四项客户成效？','Which four figures did DingTalk report?'),L('从客户案例区提取四项指标及对应数字。','Read the four customer results from the homepage.'),'2亿+ · 70% · 90% · 600+',L('打开首页不等于取到了案例区。原版三次都返回空列表，Moli Web Fetch 三次都列全了四项指标。','Opening the homepage did not yield the customer results. Each original run returned an empty list. All three Moli Web Fetch runs found the four figures.')],
+ [L('风控网站','Access checks'),L('Science Olympiad 的 B 组有哪些项目？','Which events are listed for Division B?'),L('从赛事 Wiki 提取 B 组完整清单，避免混入其他组别。','Extract the full Division B list from the event wiki.'),L('23 项 · 包括 Botany、Circuit Lab','23 events including Botany and Circuit Lab'),L('两次原生 Codex 读取都停在验证页。Moli Web Fetch 读到了赛事表格，但三组用时都增加了。这次成功不保证其他受限网站也能读取。','Both native Codex runs reached a challenge page. Moli Web Fetch returned the event table but took longer in all three pairs. Other access checks may behave differently.')],
+ [L('文章','Articles'),L('这篇文章报告的恢复时间缩短了多少？','How did browser resume time change?'),L('从原帖找出内存页大小和浏览器恢复时间的前后值。','Read the old and new memory page sizes and resume times in the post.'),'4 KB → 2 MB · 9.8 s → 3.1 s',L('原版没有拿到可用正文。Moli Web Fetch 返回了四个数值，三组都花了更长时间。9.8 秒和 3.1 秒是原帖数据，与本题用时无关。','No original run returned usable text. Moli Web Fetch recovered all four values, taking longer in every pair. The 9.8 s and 3.1 s figures come from the post.')],
+ [L('文档正文','Documents'),L('BERT 的两个版本各有多少层和参数？','How do BERT Base and Large differ?'),L('从论文 PDF 提取层数、隐藏维度、注意力头数和参数量。','Extract layers, hidden size, attention heads and parameters from the paper.'),'Base 12 / 768 / 12 / 110M · Large 24 / 1024 / 16 / 340M',L('原版三组都答对。评测机缺少 Poppler 的 pdftotext，Moli Web Fetch 读不到 PDF 正文。失败返回得更快，不代表提取效率更高。','All native runs passed. The host lacked Poppler’s pdftotext, so Moli Web Fetch could not read the PDF. An earlier failure saves time without delivering an answer.')],
+ [L('网页内嵌媒体','Media pages'),L('Blender 下载目录里的压缩包有多大？','How large is the Blender archive?'),L('在目录中匹配 1080p、30 fps、normal 对应的 ZIP，单位为字节。','Match the normal 1080p 30 fps ZIP in the listing and report bytes.'),L('275,524,128 字节','275,524,128 bytes'),L('目标数字就在下载目录这一行。Moli Web Fetch 提取了文件名旁的字节数，整个过程不需要下载或解码视频。','The answer was next to the filename in the HTML listing. Reading the directory required no video decoding.')],
+ [L('直接媒体文件','Media files'),L('这个 WebM 的音轨是什么格式？','What audio stream is in this WebM?'),L('网址直接指向文件。找出流编号、编码、采样率和声道数。','Read the stream index, codec, sample rate and channel count from the file.'),L('流 1 · Vorbis · 44,100 Hz · 双声道','Stream 1 · Vorbis · 44,100 Hz · stereo'),L('只有 Claude Code 原版答对。Moli Web Fetch 报告文件为二进制，无法提取文本。读网页上的文件信息与解析文件本身是两种任务。','Only native Claude Code passed. Moli Web Fetch reported a binary file with no readable text. Reading a directory entry and parsing a media stream are different tasks.')]
 ]}
 function path(run,arm,i,topic){
  const [first,second]=run.actions;
@@ -1591,18 +1591,18 @@ function path(run,arm,i,topic){
  if(second && !cc){
   label=second.tool;step=second.term?'“'+esc(second.term)+'”':L('再次打开，仍为 ','Reopened · ')+measure(second);
  }else if(cc && arm){
-  label='Moli · web_fetch';
+  label='Moli Web Fetch · web_fetch';
   step=measure(second)+L(' · 后端返回',' · backend response');
  }else if(first.title==='Oh noes!')step=L('返回验证页，未见赛事表格','Challenge page instead of the event table');
  else if(first.title==='Internal Error')step=L('没有可用正文','No usable page body');
  else if(first.error)step=i===5?L('缺少 pdftotext','Missing pdftotext'):L('二进制文件，无法转为正文','Binary file · no text');
  const duration=first.ms?L('工具 ','Tool ')+(first.ms/1000).toFixed(2)+' s':first.agentMs?L('子代理 ','Agent ')+(first.agentMs/1000).toFixed(2)+' s':'';
  const node=(title,text)=>'<div class="ex-node"><strong>'+title+'</strong><div>'+text+'</div></div>';
- return '<div class="ex-path '+(arm?'ex-moli':'')+'"><div class="ex-route">'+(arm?'Moli':L('原版','Original'))+'<span class="'+(passed?'ex-ok':'ex-no')+'">'+(passed?L('✓ 通过','✓ Pass'):L('× 未通过','× Fail'))+'</span></div>'+
+ return '<div class="ex-path '+(arm?'ex-moli':'')+'"><div class="ex-route">'+(arm?'Moli Web Fetch':L('原版','Original'))+'<span class="'+(passed?'ex-ok':'ex-no')+'">'+(passed?L('✓ 通过','✓ Pass'):L('× 未通过','× Fail'))+'</span></div>'+
  node(action,note+(first.title && first.lines?' · '+measure(first):'')+(duration?'<br>'+duration:''))+node(label,step)+node(L('答案摘要','Answer'),output)+'</div>'
 }
 function meter(title,a,b,format){
- return '<div class="ex-meter"><div class="ex-row"><strong>'+title+'</strong><b>'+delta(a,b)+'</b></div>'+[a,b].map((v,k)=>'<div class="ex-bar"><span>'+(k?'Moli':L('原版','Original'))+'</span><i><b style="width:'+v/Math.max(a,b)*100+'%"></b></i><em>'+format(v)+'</em></div>').join('')+'</div>'
+ return '<div class="ex-meter"><div class="ex-row"><strong>'+title+'</strong><b>'+delta(a,b)+'</b></div>'+[a,b].map((v,k)=>'<div class="ex-bar"><span>'+(k?'Moli Web Fetch':L('原版','Original'))+'</span><i><b style="width:'+v/Math.max(a,b)*100+'%"></b></i><em>'+format(v)+'</em></div>').join('')+'</div>'
 }
 function card(i){
  const d=db.cases[i],topic=topics()[i], {runs:[n,m],group:[a,b]}=d.comparisons[client];
@@ -1616,9 +1616,9 @@ function card(i){
 }
 function draw(){
  root.lang=zh?'zh-CN':'en';
- $('h2').textContent=L('八类网页，原版和 Moli 分别读到了什么？','Eight pages through two readers');
+ $('h2').textContent=L('八类网页，原版和 Moli Web Fetch 分别读到了什么？','Moli Web Fetch vs. built-in readers on eight page types');
  $('[data-language]').textContent=L('English','中文');
- $('.ex-intro').textContent=L('每类选一题，优先展示结果不同或资源开销差异明显的情况。单题解释差异，类别均值涵盖全部题目。所有数字按原版 → Moli 排列。','One case per category, chosen for a clear change in outcome or cost. Category means cover every question, including failures. Figures run from original to Moli.');
+ $('.ex-intro').textContent=L('每类选一题，优先展示结果不同或资源开销差异明显的情况。单题解释差异，类别均值涵盖全部题目。所有数字按原版 → Moli Web Fetch 排列。','One case per category, chosen for a clear change in outcome or cost. Category means cover every question, including failures. Figures run from original to Moli Web Fetch.');
  const buttons=(items,active,key)=>items.map((name,i)=>'<button type="button" data-'+key+'="'+i+'" aria-pressed="'+(i===active)+'">'+name+'</button>').join('');
  $('.ex-list').innerHTML=buttons(names(),client,'client');
  $('.ex-list').append(...[1,2,0].map(i=>$('[data-client="'+i+'"]')));
@@ -1626,7 +1626,7 @@ function draw(){
  $('[data-all]').textContent=expand?L('仅看一类','Show one'):L('展开全部八题','Show all eight');
  $('.ex-book').innerHTML=expand?db.cases.map((_,i)=>card(i)).join(''):card(selected);
  const [a,b]=db.all[client];
- $('.ex-end').innerHTML='<strong>'+names()[client]+L(' · 全部 811 题',' · All 811 questions')+'</strong><p>'+L('换用 Moli 后，多答对 ','Moli answered ')+(b[0]-a[0])+L(' 题，单题平均耗时 ',' more questions correctly. Mean time ')+delta(a[2],b[2])+L('，平均 token ', ', mean tokens ')+delta(a[3],b[3])+L('。提升主要来自动态和风控网站。普通静态页的通过率差距小得多。PDF 先检查解析依赖，直接媒体文件只有 5 题，样本不足以判断一般表现。','. Dynamic sites and access checks accounted for most gains. Static sites gained less. Check PDF dependencies first. Five direct media files are too few to generalize.')+'</p>';
+ $('.ex-end').innerHTML='<strong>'+names()[client]+L(' · 全部 811 题',' · All 811 questions')+'</strong><p>'+L('换用 Moli Web Fetch 后，多答对 ','Moli Web Fetch answered ')+(b[0]-a[0])+L(' 题，单题平均耗时 ',' more questions correctly. Mean time ')+delta(a[2],b[2])+L('，平均 token ', ', mean tokens ')+delta(a[3],b[3])+L('。提升主要来自动态和风控网站。普通静态页的通过率差距小得多。PDF 先检查解析依赖，直接媒体文件只有 5 题，样本不足以判断一般表现。','. Dynamic sites and access checks accounted for most gains. Static sites gained less. Check PDF dependencies first. Five direct media files are too few to generalize.')+'</p>';
  $('.ex-fine').textContent=L('流程来自工具记录和评分输出。字段定位依据返回内容和答案归纳。行数和字符数口径不同。条形图以本题较大值为满格，统计整题用时，不拆分未记录的步骤。Codex 子代理不含父会话，Claude Code 包含主会话与 WebFetch 子代理。','Steps reflect recorded actions and answers. Field labels summarize the evidence. Lines and characters use different units. Bars scale to the larger whole-question value. Codex subagents exclude the parent. Claude includes both the parent and WebFetch agent.');
 }
 document.querySelectorAll('[data-jump-example]').forEach(a=>a.addEventListener('click',()=>{

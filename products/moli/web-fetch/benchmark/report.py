@@ -29,7 +29,7 @@ TRACKS = dict(
     media_file="直接媒体文件",
 )
 CLIENTS = {"codex": "Codex 进程", "child": "Codex 子代理", "claude": "Claude Code"}
-READERS = {"native": "原版", "moli": "Moli"}
+READERS = {"native": "原版", "moli": "Moli Web Fetch"}
 
 
 def families(data):
