@@ -1,0 +1,81 @@
+"""Summarize tool results without recording prompts, commands, credentials or page content."""
+import json
+import re
+
+
+def summarize(client, output):
+    events = []
+    for line in output.splitlines():
+        if line.startswith('{'):
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError:  # A timeout can interrupt a stream event.
+                continue
+    denied = {d.get('tool_use_id') for e in events if e.get('type') == 'result'
+              for d in e.get('permission_denials', [])}
+    calls = {}
+    for event in events:
+        if client == 'codex':
+            item = event.get('item', {})
+            if event.get('type') == 'item.completed' and item.get('type') == 'command_execution':
+                code = item.get('exit_code')
+                yield describe(item.get('command', ''), 'ok' if code == 0 else 'error',
+                               item.get('aggregated_output', ''), code)
+            continue
+        if event.get('type') not in ('assistant', 'user'):
+            continue
+        if not isinstance(event.get('message'), dict):
+            continue
+        for block in event['message'].get('content', []):
+            if not isinstance(block, dict):
+                continue
+            if block.get('name') == 'Bash':
+                calls[block['id']] = block['input']['command']
+            key = block.get('tool_use_id')
+            if key in calls and block.get('type') == 'tool_result':
+                state = 'error' if block.get('is_error') else 'ok'
+                if key in denied:
+                    state = 'denied'
+                yield describe(calls.pop(key), state, str(block.get('content', '')))
+    for key, command in calls.items():
+        yield describe(command, 'denied' if key in denied else 'missing', '')
+
+
+def describe(command, state, output, code=None):
+    actions = [name for name, marker in (
+        ('download', 'github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh'),
+        ('installer', 'sh moli-web-fetch.sh'), ('verify', 'setup.mjs verify'),
+        ('uninstall', 'setup.mjs uninstall')) if marker in command]
+    row = dict(actions=actions, result=state)
+    if code is not None:
+        row['exit'] = code
+    for key, pattern in [('curl', r'curl: \((\d+)\)'), ('http', r'returned error: (\d{3})'),
+                         ('exit', r'Exit code (\d+)')]:
+        match = re.search(pattern, output)
+        if match:
+            row[key] = int(match[1])
+    for marker, label in [('checksum mismatch', 'checksum'), ('Moli Web Fetch: cache hit', 'cache_hit'),
+                          ('Moli Web Fetch: downloaded', 'downloaded'), ('Moli Web Fetch: reused', 'reused'),
+                          ('Moli Web Fetch OK', 'verified'), ('No matching read receipt', 'missing_receipt'),
+                          ('verification client exited', 'client_failed'), ('verification process failed', 'spawn_failed'),
+                          ('could not read the verification page', 'read_failed'), ('verification failed', 'verify_failed'),
+                          ('Operation not permitted', 'os_denied'), ('Permission denied', 'os_denied'), ('No such file or directory', 'path'),
+                          ('Could not check for updates', 'metadata'), ('Moli Web Fetch updated', 'updated'),
+                          ('Configured (not verified yet)', 'configured'), ('Moli Web Fetch removed', 'removed')]:
+        if marker in output:
+            row[label] = True
+    row['modifiers'] = [k for k in ('mktemp', 'cd ', 'unset ', '&&', 'env -u') if k in command]
+    return row
+
+
+def require_steps(phase, rows):
+    """A request is not evidence of execution. Only completed commands advance a phase."""
+    required = ['uninstall'] if phase.startswith('restore') else ['download', 'installer', 'verify']
+    for step in required:
+        matching = [row for row in rows if step in row['actions']]
+        if not matching:
+            raise RuntimeError(f'{phase}: missing {step} command')
+        if not any(row['result'] == 'ok' for row in matching):
+            raise RuntimeError(f"{phase}: {step} {matching[-1]['result']}")
+        if step == 'verify' and not any(row.get('verified') and row['result'] == 'ok' for row in matching):
+            raise RuntimeError(f'{phase}: verify produced no fresh receipt')

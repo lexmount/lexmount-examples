@@ -11,17 +11,22 @@ On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%
 **Install or update**
 
 ```text
-Install or update Moli Web Fetch for my user. On update, keep the existing Moli search provider.
-Ensure Node.js 18+ and curl are available. Unset MOLI_BINARY for this run only.
-Let the installer download its own Moli. Leave other copies alone.
-In an empty temporary directory run
-curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
-sh moli-web-fetch.sh
-Request permission if blocked. After installation run
+Install or update Moli Web Fetch for my user. Keep my search settings. Requires Node.js 18+, curl and tar.
+Use the current empty directory or a new temporary directory if it isn't empty. Run each line exactly as written in a separate shell call. No prefixes, chained commands or extra checks. Always run the second line, even on update.
+curl -fsSL --retry 3 --connect-timeout 20 --max-time 120 https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
+env -u MOLI_BINARY sh moli-web-fetch.sh
 node ~/.moli-web/setup.mjs verify
-This starts fresh sessions and checks read receipts. Report each client's
-result and which clients to restart, then stop.
+Proceed only on success. If blocked, request approval for that exact command. Stop and identify any failed step. Report verification results and which clients to restart.
 ```
+
+Each run gets the latest installer and reuses a current private Moli. To change how it downloads Moli, replace only the second command.
+
+| When | Second command |
+|---|---|
+| Keep the archive across uninstalls | `env -u MOLI_BINARY sh moli-web-fetch.sh install --cache` |
+| Skip the cache and download Moli again | `env -u MOLI_BINARY sh moli-web-fetch.sh install --redownload` |
+
+Use `--cache` on the first download and again on reinstall. The installer checks the archive’s SHA-256 before reuse. You can delete `~/.cache/moli-web-fetch/` at any time.
 
 **Restore previous settings**
 

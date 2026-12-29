@@ -2,6 +2,13 @@
 
 [Release guide · 发布指南](RELEASING.md)
 
+## 0.8.0 — 2026-12-29
+
+### [Moli Web Fetch](products/moli/web-fetch/)
+
+- The install and update prompt now uses separate commands that match Claude Code permissions. Use `install --cache` to keep a verified archive for reinstalls or `install --redownload` for a fresh download.
+- 安装和更新提示词改为逐条执行，方便 Claude Code 按命令授权。用 `install --cache` 保留校验过的压缩包供重装，或用 `install --redownload` 重新下载。
+
 ## 0.7.4 — 2026-12-29
 
 ### [Moli Web Fetch](products/moli/web-fetch/)

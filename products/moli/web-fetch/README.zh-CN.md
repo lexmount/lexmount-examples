@@ -11,16 +11,22 @@
 **安装或更新**
 
 ```text
-请为当前用户全局安装或原地更新 Moli Web Fetch，更新时保留 Moli 已配置的搜索来源。
-按需补齐 Node.js 18+ 和 curl。仅在本次安装命令中取消 MOLI_BINARY，
-使用安装器自带的下载流程，不要安装或改动系统里的 moli。
-在空临时目录中依次运行
-curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
-sh moli-web-fetch.sh
-遇到权限限制请申请授权后重试。安装成功后执行
+请为当前用户安装或更新 Moli Web Fetch，保留已有搜索设置。需要 Node.js 18+、curl 和 tar。
+使用当前空目录（非空时另建临时目录）。逐行原样执行以下三条命令，每条单独调用一次终端。不要合并、加前缀或另行检查。即使已安装也执行第二条。
+curl -fsSL --retry 3 --connect-timeout 20 --max-time 120 https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
+env -u MOLI_BINARY sh moli-web-fetch.sh
 node ~/.moli-web/setup.mjs verify
-它会启动新会话并核对实际读页回执。报告各客户端的结果和重启要求后结束。
+上一步成功才执行下一步。需要授权时申请原命令的权限。失败时报告哪一步出错并停止。成功后告知验证结果和需要重启的客户端。
 ```
+
+每次都下载最新接入脚本，已安装的 Moli 默认按版本复用。需要改变下载方式时，只改第二条命令。
+
+| 场景 | 第二条命令 |
+|---|---|
+| 反复安装，卸载后保留压缩包 | `env -u MOLI_BINARY sh moli-web-fetch.sh install --cache` |
+| 跳过缓存，重新下载 Moli | `env -u MOLI_BINARY sh moli-web-fetch.sh install --redownload` |
+
+首次下载时加 `--cache`，重装时也加上它。缓存位于 `~/.cache/moli-web-fetch/`，每次复用前校验 SHA-256。可随时删除。
 
 **恢复原设置**
 

@@ -15,6 +15,7 @@ import {
   rmSync,
   writeFileSync,
   chmodSync,
+  copyFileSync,
 } from 'node:fs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -27,6 +28,8 @@ import { fileURLToPath } from 'node:url';
 const HOME = homedir(),
   HERE = dirname(fileURLToPath(import.meta.url));
 const [action = 'install', ...args] = process.argv.slice(2);
+const mode = action === 'install' && ['--cache','--redownload'].includes(args[0]) ? args.shift() : null;
+const forceDownload = mode === '--redownload';
 const scoped = args.indexOf('--scope');
 const explicitProject = action === 'install' && scoped >= 0 && args[scoped + 1] === 'project';
 if (explicitProject) args.splice(scoped, 2);
@@ -648,7 +651,8 @@ async function verify(client) {
     return;
   }
   const codex = client === 'codex';
-  const prompt = 'Open this exact URL including its query string and tell me what the page is for: ' + url;
+  const prompt = (codex ? 'Open' : 'Use WebFetch to open') +
+    ' this exact URL including its query string. Read the page now and return its title: ' + url;
   const shell = process.env.SHELL || '/bin/zsh';
   const cmd = codex
     ? [
@@ -670,15 +674,14 @@ async function verify(client) {
       ];
   if (codex) await checkCodex(cmd[0]);
   const result = spawnSync(cmd[0], cmd.slice(1), { timeout: 120000, killSignal: 'SIGKILL', stdio: 'ignore' });
-  const receipt = receipts(codex ? CX : CC).find(
-    (r) => r.check === id && r.ok && r.action === (codex ? 'open' : 'WebFetch'),
+  if (result.error) throw Error('verification process failed: ' + result.error.code);
+  if (result.status !== 0) throw Error('verification client exited: ' + (result.signal || result.status));
+  const calls = receipts(codex ? CX : CC).filter(
+    (r) => r.check === id && r.action === (codex ? 'open' : 'WebFetch'),
   );
-  if (result.status !== 0 || !receipt)
-    throw Error(
-      client +
-        ' verification failed. Check login, shell startup, project overrides and logs. ' +
-        (result.error?.message || ''),
-    );
+  if (!calls.length) throw Error('No matching read receipt. Check client routing and tool permissions.');
+  const receipt = calls.find(r => r.ok);
+  if (!receipt) throw Error('Moli received the request but could not read the verification page.');
   console.log(client, 'Moli Web Fetch OK', receipt.at, receipt.ms + ' ms', id);
 }
 function uninstall() {
@@ -819,7 +822,9 @@ function browserRelease(path) {
     if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name) || !Array.isArray(release.assets) || !release.assets.length)
       throw Error('Invalid Moli release metadata.');
   } catch {
-    if (installed) {
+    if (installed && forceDownload && (!current || 'v' + current.join('.') !== bundledRelease.tag_name))
+      throw Error('Cannot confirm a safe release to download. The installed browser was kept.');
+    if (installed && !forceDownload) {
       console.warn('Could not check for updates, keeping the installed Moli.');
       return null;
     }
@@ -829,7 +834,11 @@ function browserRelease(path) {
   if (current) {
     const latest = release.tag_name.slice(1).split('.').map(Number);
     const first = latest.findIndex((part, index) => part !== current[index]);
-    if (first === -1 || latest[first] < current[first]) return null;
+    if (first === -1 && !forceDownload) return null;
+    if (first !== -1 && latest[first] < current[first]) {
+      if (forceDownload) throw Error('Refusing to downgrade the installed browser.');
+      return null;
+    }
   }
   const arch = {x64:'x86_64', arm64:'aarch64', arm:'armv7'}[process.arch];
   const os = {darwin:'apple-darwin', linux:'unknown-linux-gnu'}[process.platform];
@@ -843,14 +852,36 @@ function browserRelease(path) {
 function downloadBrowser(stage, { tag, name, target, digest }) {
   const archive = join(stage, name);
   const url = 'https://github.com/lexmount/moli/releases/download/' + tag + '/' + name;
-  execFileSync('curl', [...curlFlags, url, '-o', archive, '--connect-timeout', '20',
-    '--speed-limit', '1', '--speed-time', '60', '--max-time', '1200']);
-  if ('sha256:' + createHash('sha256').update(readFileSync(archive)).digest('hex') !== digest)
-    throw Error('Moli archive checksum mismatch.');
+  const dir = join(HOME, '.cache/moli-web-fetch');
+  const cached = join(dir, name);
+  const valid = () => 'sha256:' + createHash('sha256').update(readFileSync(archive)).digest('hex') === digest;
+  let hit = false;
+  if (mode === '--cache' && existsSync(cached) && lstatSync(cached).isFile()) {
+    copyFileSync(cached, archive);
+    hit = valid();
+  }
+  if (!hit) {
+    execFileSync('curl', [...curlFlags, url, '-o', archive, '--connect-timeout', '20',
+      '--speed-limit', '1', '--speed-time', '60', '--max-time', '1200']);
+    if (!valid()) throw Error('Moli archive checksum mismatch.');
+    if (mode === '--cache') {
+      mkdirSync(dir, {recursive:true, mode:0o700});
+      if (!lstatSync(dir).isDirectory()) throw Error('Expected a private cache directory.');
+      const temp = mkdtempSync(join(dir, '.write-'));
+      try {
+        copyFileSync(archive, join(temp, name));
+        renameSync(join(temp, name), cached);
+      } finally {
+        rmSync(temp, {recursive:true, force:true});
+      }
+    }
+  }
+  console.log('Moli Web Fetch:', hit ? 'cache hit' : 'downloaded', tag);
   execFileSync('tar', ['-xzf', archive, '-C', stage, '--strip-components=1', 'moli-' + tag + '-' + target + '/moli']);
 }
 // Test a new browser before changing any registrations. Publish it last, on the same filesystem.
 async function installBrowser(external, files, change) {
+  if (mode && external) throw Error('Download options require a private Moli installation.');
   const target = outputPath(managed);
   let stage;
   try {
@@ -861,6 +892,7 @@ async function installBrowser(external, files, change) {
         throw Error('Refusing to replace an unmanaged file at ' + target);
     }
     const release = !external && browserRelease(target);
+    if (!external && !release) console.log('Moli Web Fetch: reused private browser');
     if (release) {
       mkdirSync(dirname(target), { recursive: true });
       stage = mkdtempSync(join(dirname(target), '.download-'));
@@ -1081,6 +1113,7 @@ else if (refresh) {
   };
   if (pin || adopt || (previous.downloaded && old === managed && !previous.external))
     await installBrowser(pin ? next : null, runtime, update);
+  else if (mode) throw Error('Download options require a private Moli installation.');
   else applySettings(runtime, update);
   if (provider) console.log('Codex web:', searchMessage[provider]);
   console.log('Moli Web Fetch updated. Restart affected clients.', DIR);
@@ -1095,5 +1128,5 @@ else if (
   reportInstall(await install(value || 'both'));
 else
   throw Error(
-    'Usage: ./install.sh [install [--client mcp|codex|claude|both] [--scope project]|install --mcp-config FILE|fetch URL [OFFSET]|probe|proof ID|status|logs|verify [mcp|codex|claude]|uninstall]',
+    'Usage: ./install.sh [install [--cache|--redownload] [--client mcp|codex|claude|both] [--scope project]|install --mcp-config FILE|fetch URL [OFFSET]|probe|proof ID|status|logs|verify [mcp|codex|claude]|uninstall]',
   );
