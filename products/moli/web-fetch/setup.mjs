@@ -524,7 +524,9 @@ const searchMessage = {
 function show(history) {
   if (existsSync(portable)) {
     console.log('Moli Web Fetch — MCP configuration:', portable);
-    const binary = JSON.parse(read(portable)).mcpServers?.moli?.env?.MOLI_BINARY;
+    let binary;
+    try { binary = JSON.parse(read(portable)).mcpServers?.moli?.env?.MOLI_BINARY; }
+    catch { console.warn('Invalid MCP configuration:', portable); }
     if (binary) console.log(binary === managed && previous.downloaded ? 'Private Moli:' : 'External Moli:', binary);
   }
   for (const h of hosts)
@@ -837,6 +839,18 @@ async function installBrowser(external, files, change) {
     if (stage) rmSync(stage, { force: true, recursive: true });
   }
 }
+function browserPath(override) {
+  const binary = !override ? managed : override.includes('/') ? resolve(override) : has(override);
+  if (!binary) throw Error('MOLI_BINARY was not found on PATH.');
+  return binary;
+}
+function moveClaude(old, binary) {
+  const spec = JSON.parse(read(mcp));
+  const env = spec.mcpServers.moli.env;
+  if (env.MOLI_BINARY !== old) throw Error('Check the modified Claude registration in ' + mcp);
+  env.MOLI_BINARY = binary;
+  return spec;
+}
 async function configure(client) {
   const cx = client === 'codex' || (client === 'both' && has('codex'));
   if (requested === 'codex' && !cx) throw Error('Codex login search requires the Codex client.');
@@ -855,10 +869,13 @@ async function configure(client) {
   const settings = !project && cc && existsSync(dirname(editor)) ? editorText() : null;
   const created = previous.created || (cc ? [...rcs, editor].filter((f) => !existsSync(f)) : undefined);
   const override = process.env.MOLI_BINARY || previous.external;
-  const binary = !override ? managed : override.includes('/') ? resolve(override) : has(override);
-  if (!binary) throw Error('MOLI_BINARY was not found on PATH.');
+  const binary = browserPath(override);
+  const old = existsSync(portable) && JSON.parse(read(portable)).mcpServers?.moli?.env?.MOLI_BINARY;
+  const moving = old && old !== binary;
+  const moveCodex = moving && !cx && (project ? existsSync(launcher) : previous.codex);
+  const claudeSpec = moving && !cc && existsSync(mcp) && moveClaude(old, binary);
   const provider = cx ? await codexProvider() : previous.codexSearch;
-  const reader = requested === 'codex' ? 'off' : requested || 'off';
+  const reader = (requested !== 'codex' && requested) || previous.readerSearch || 'off';
   const spec = entry(binary, reader);
   const targets = new Set(hosts.map((h) => h.file));
   if (!project && client === 'both') {
@@ -869,7 +886,8 @@ async function configure(client) {
   const plans = [...targets].map((file) => planHost(file, spec));
   const files = [manifest, portable, ...targets, join(DIR, 'server.mjs'), join(DIR, 'setup.mjs')];
   if (project) files.push(join(DIR, '.gitignore'));
-  if (cx) files.push(...(project ? [launcher] : [state, config]));
+  if (claudeSpec) files.push(mcp);
+  if (cx || moveCodex) files.push(...(project ? [launcher] : [state, config]));
   if (cc) files.push(wrapper, mcp, ...(project ? [] : [shim, ...shellFiles()]));
   if (settings) files.push(editorWrapper, editor);
   await installBrowser(override && binary, files, () => {
@@ -892,7 +910,8 @@ async function configure(client) {
         editor: settings ? editor : previous.editor,
       }),
     );
-    if (cx) codexOn(binary, provider);
+    if (cx || moveCodex) codexOn(binary, provider);
+    if (claudeSpec) save(mcp, q(claudeSpec));
     if (cc) claudeOn(binary, settings);
   });
   return { cx, cc, settings, targets, provider };
@@ -972,8 +991,12 @@ else if (refresh) {
   const old = spec.env?.MOLI_BINARY;
   const adopt = previous.external === undefined && !previous.downloaded && spec.command &&
     !process.env.MOLI_BINARY && old && [has('moli'), join(HOME, '.local/bin/moli')].includes(old);
+  const explicit = process.env.MOLI_BINARY;
+  const next = explicit ? browserPath(explicit) : adopt ? managed : old;
+  const moving = next !== old;
+  const pin = explicit && previous.external !== next;
   const migrate = (project ? existsSync(launcher) : previous.codex) &&
-    (adopt || ['native', 'openai'].includes(previous.codexSearch) || (requested && requested !== previous.codexSearch));
+    (moving || ['native', 'openai'].includes(previous.codexSearch) || (requested && requested !== previous.codexSearch));
   const provider = migrate ? await codexProvider() : previous.codexSearch;
   if (migrate) {
     if (!spec.env?.MOLI_BINARY || (project && !lstatSync(launcher).isFile()))
@@ -988,38 +1011,36 @@ else if (refresh) {
   }
   const registration = { ...previous, codexSearch: provider };
   let plans, claudeSpec;
-  if (adopt) {
-    registration.downloaded = true;
-    registration.external = null;
-    if (existsSync(mcp)) {
-      claudeSpec = JSON.parse(read(mcp));
-      const env = claudeSpec.mcpServers.moli.env;
-      if (env.MOLI_BINARY !== old) throw Error('Check the modified Claude registration in ' + mcp);
-      env.MOLI_BINARY = managed;
-      runtime.push(mcp);
-    }
+  if (pin || adopt) {
+    registration.downloaded = adopt || (next !== managed && !!previous.downloaded);
+    registration.external = pin ? next : null;
+  }
+  if (moving && existsSync(mcp)) {
+    claudeSpec = moveClaude(old, next);
+    runtime.push(mcp);
   }
   if (requested === 'codex' && !(project ? existsSync(launcher) : previous.codex))
     throw Error('Codex login search requires the Codex client.');
-  if (adopt || (requested && requested !== 'codex' && requested !== previous.readerSearch)) {
+  if (moving || (requested && requested !== 'codex' && requested !== previous.readerSearch)) {
     if (!isDeepStrictEqual(spec, entry(spec.env?.MOLI_BINARY, previous.readerSearch)))
       throw Error('Check the modified MCP registration in ' + portable);
-    if (adopt) spec.env.MOLI_BINARY = managed;
+    if (moving) spec.env.MOLI_BINARY = next;
     if (requested && requested !== 'codex') spec.env.MOLI_SEARCH_PROVIDER = requested;
     plans = hosts.map(({ file }) => planHost(file, spec));
     runtime.push(portable, ...hosts.map(({ file }) => file));
     registration.readerSearch = spec.env.MOLI_SEARCH_PROVIDER;
     registration.hosts = plans.map(({ record }) => record);
   }
-  if (migrate || plans) runtime.push(manifest);
+  if (migrate || plans || pin) runtime.push(manifest);
   const update = () => {
     if (claudeSpec) save(mcp, q(claudeSpec));
     if (migrate) codexOn(spec.env.MOLI_BINARY, provider);
     if (plans) saveReaders(spec, plans);
-    if (migrate || plans) save(manifest, q(registration));
+    if (migrate || plans || pin) save(manifest, q(registration));
     for (const name of ['server.mjs', 'setup.mjs']) save(join(DIR, name), readFileSync(join(HERE, name), 'utf8'));
   };
-  if (adopt || (previous.downloaded && old === managed)) await installBrowser(null, runtime, update);
+  if (pin || adopt || (previous.downloaded && old === managed && !previous.external))
+    await installBrowser(pin ? next : null, runtime, update);
   else applySettings(runtime, update);
   if (provider) console.log('Codex web:', searchMessage[provider]);
   console.log('Moli Web Fetch updated. Restart affected clients.', DIR);

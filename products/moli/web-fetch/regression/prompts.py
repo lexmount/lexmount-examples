@@ -28,7 +28,7 @@ def exercise(client, language, home):
                LANG='en_US.UTF-8', XDG_CONFIG_HOME=str(home / '.config'))
     for name in ['node', 'curl', client]:
         exe = shutil.which(name)
-        if name == client:
+        if name == client and (not exe or '.moli-web' in Path(exe).resolve().parts):
             exe = subprocess.check_output(['node', ROOT / 'setup.mjs', 'resolve-' + name], text=True).strip()
         check(exe, f'Missing {name}')
         (tools / name).symlink_to(Path(exe).resolve())

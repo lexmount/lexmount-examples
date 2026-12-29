@@ -27,6 +27,10 @@ function fixture(t, options = {}) {
     writeFileSync(join(home, name), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
   // Stand in for the official installer, never for an existing user's browser.
   writeFileSync(join(home, 'curl'), `#!/bin/sh
+[ "$1" = --proto ] && [ "$2" = '=https' ] && [ "$3" = --tlsv1.2 ] && [ "$4" = -fsSL ] || exit 22
+shift 4
+if [ "$1" = --retry ]; then shift 2; fi
+[ "$#" = 1 ] && [ "$1" = https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh ] || exit 22
 /bin/cat <<'SCRIPT'
 /bin/mkdir -p "$MOLI_INSTALL_DIR"
 printf '#!/bin/sh\\nprintf "%%0500d" 1\\n' > "$MOLI_INSTALL_DIR/moli"
@@ -1025,7 +1029,8 @@ test('a private browser survives failed upgrades and never replaces a shared Mol
   assert.equal(readFileSync(local,'utf8'),'#!/bin/sh\nexit 23\n');
 });
 
-test('migrate a PATH-based installation without losing search or uninstall settings', t => {
+for (const args of [[], ['--client','codex'], ['--client','claude']])
+test('migrate a PATH-based installation without losing search or uninstall settings ' + args.join(' '), t => {
   const {home,config,run} = fixture(t);
   const app = join(home,'.moli-web');
   const old = join(home,'moli');
@@ -1042,7 +1047,7 @@ test('migrate a PATH-based installation without losing search or uninstall setti
   delete prior.external;
   delete prior.downloaded;
   writeFileSync(manifest, JSON.stringify(prior));
-  const update = run('install');
+  const update = run('install',...args);
   assert.equal(update.status,0,update.stderr);
   assert.equal(JSON.parse(readFileSync(manifest)).codexSearch,'off');
   for (const f of [config,join(app,'claude-mcp.json'),join(app,'mcp.json')])
@@ -1084,5 +1089,35 @@ test('user-selected browsers survive manager reinstalls, updates and removal eve
     assert.ok(readFileSync(config,'utf8').includes(file));
     assert.equal(run('uninstall').status,0);
     assert.equal(readFileSync(file,'utf8'),body);
+  }
+});
+
+test('a browser selected on update applies to every client and survives uninstall', t => {
+  const { home, config, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const app = join(home, '.moli-web');
+  const file = join(home, 'moli');
+  const setup = fileURLToPath(new URL('../setup.mjs', import.meta.url));
+  const env = { HOME: home, PATH: home + ':' + process.env.PATH, MOLI_BINARY: file };
+  const result = spawnSync(process.execPath, [setup, 'install'], {env, encoding:'utf8'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(run('install').status, 0);
+  for (const f of [config, join(app, 'claude-mcp.json'), join(app, 'mcp.json')])
+    assert.ok(readFileSync(f, 'utf8').includes(file));
+  assert.equal(run('uninstall').status, 0);
+  assert.ok(existsSync(file));
+  assert.ok(!existsSync(join(app, 'bin/moli')));
+});
+
+test('diagnostics remain available with damaged portable settings', t => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const file = join(home, '.moli-web/mcp.json');
+  writeFileSync(file, '{');
+  for (const action of ['status', 'logs']) {
+    const result = run(action);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /mcp.json/);
+    assert.equal(readFileSync(file, 'utf8'), '{');
   }
 });
