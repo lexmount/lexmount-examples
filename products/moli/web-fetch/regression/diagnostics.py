@@ -76,9 +76,8 @@ def require_steps(phase, rows):
         matching = [(i, row) for i, row in enumerate(rows) if i > position and step in row['actions']]
         if not matching:
             raise RuntimeError(f'{phase}: missing {step} command in sequence')
-        successful = [(i, row) for i, row in matching if row['result'] == 'ok']
-        if not successful:
-            raise RuntimeError(f"{phase}: {step} {matching[-1][1]['result']}")
-        position, row = successful[-1]
+        position, row = matching[-1]
+        if row['result'] != 'ok':
+            raise RuntimeError(f"{phase}: {step} {row['result']}")
         if step == 'verify' and not row.get('verified'):
             raise RuntimeError(f'{phase}: verify produced no fresh receipt')

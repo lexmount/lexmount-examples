@@ -35,6 +35,16 @@ class PromptEvidence(unittest.TestCase):
             require_steps('update', rows)
         require_steps('update', rows[:3])
 
+    def test_a_failed_final_attempt_cannot_be_hidden_by_an_earlier_success(self):
+        for action in ['download', 'installer', 'verify']:
+            with self.subTest(action=action):
+                rows = [dict(actions=[step], result='ok', verified=step == 'verify')
+                        for step in ['download', 'installer', 'verify']]
+                failure = dict(actions=[action], result='error')
+                with self.assertRaisesRegex(RuntimeError, action + ' error'):
+                    require_steps('update', rows + [failure])
+                require_steps('update', [failure] + rows)
+
     def test_network_failure_is_distinct_from_denial(self):
         item = dict(type='command_execution', exit_code=22, aggregated_output='curl: (22) returned error: 503',
                     command='curl https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh')
