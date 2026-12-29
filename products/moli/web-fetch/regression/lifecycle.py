@@ -158,7 +158,7 @@ def exercise(root, clients):
                         'clientInfo': {'name': 'independent', 'version': '1'}}),
         ('notifications/initialized', {}),
         ('tools/list', {}),
-        ('tools/call', {'name': 'web', 'arguments': {'action': 'open', 'url': url}}),
+        ('tools/call', {'name': 'web', 'arguments': {'action': 'open', 'url': url + '#Environment'}}),
     ]
     data = ''.join(json.dumps(dict(jsonrpc='2.0', method=m, params=p,
                                    **({} if i == 1 else {'id': i}))) + '\n' for i, (m, p) in enumerate(messages))

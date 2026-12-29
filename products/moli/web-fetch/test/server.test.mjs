@@ -55,7 +55,10 @@ test('tool status identifies the reader without disclosing URLs or page content'
       ['https://example.com/?check=' + id + '#', id],
       ['https://example.com/?check=' + id + '&#', id],
       ['https://example.com/?check=' + id + '&check=' + id],
-      ['https://example.com/?check=' + id + '#private'],
+      ['https://example.com/?check=' + id + '#Environment', id],
+      ['https://example.com/?moli_check=' + id + '#private?x=1', id],
+      ['https://example.com/#?check=' + id],
+      ['https://example.com/?check=' + id + '&extra=1#private'],
       ['https://example.com/other?check=' + id],
       ['https://example.org/?check=' + id],
       ['https://example.com/?check=' + id + '&private=value'],
@@ -70,7 +73,7 @@ test('tool status identifies the reader without disclosing URLs or page content'
       const line = spawnSync(join(root, 'install.sh'), ['status'], { env }).stdout.toString();
       assert.match(line, success ? /Moli Web Fetch  OK/ : /Moli Web Fetch  FAILED/);
       assert.equal(JSON.parse(readFileSync(status)).check, check);
-      assert.doesNotMatch(readFileSync(status, 'utf8'), /private|sample-body|example.org/);
+      assert.doesNotMatch(readFileSync(status, 'utf8'), /private|Environment|sample-body|example.org/);
       if (success && tools === 'fetch') assert.match(result.content[0].text, /^sample-body/);
     }
   }
