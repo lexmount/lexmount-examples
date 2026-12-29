@@ -32,7 +32,7 @@ function release(home, version = '2.4.5', size = 500) {
   const dir = 'moli-v' + version + '-' + target;
   mkdirSync(join(home, dir), { recursive:true });
   writeFileSync(join(home, dir, 'moli'), `#!/bin/sh
-if [ "$1" = --version ]; then echo "moli ${version}"; else ${size ? 'printf "%0' + size + 'd" 1' : 'exit 1'}; fi
+if [ "$1" = --version ]; then echo "moli ${version}"; else ${size ? 'printf "%0' + size + 'd" 1' : 'echo "$@" > "$HOME/rejected-read"; exit 1'}; fi
 `, { mode: 0o755 });
   const tar = spawnSync('/usr/bin/tar', ['-czf','release.tar.gz',dir], {cwd:home});
   assert.equal(tar.status, 0, tar.stderr.toString());
@@ -1215,6 +1215,10 @@ test('repeat install repairs a corrupt browser but never publishes an unreadable
   assert.equal(repair.status, 0, repair.stderr);
   assert.deepEqual(readFileSync(binary), original);
   release(home, '2.4.6', 0);
-  assert.notEqual(run('install').status, 0);
+  const rejected = run('install');
+  assert.ifError(rejected.error);
+  assert.equal(rejected.signal, null);
+  assert.equal(rejected.status, 1, rejected.stderr);
+  assert.match(readFileSync(join(home, 'rejected-read'), 'utf8'), /^fetch .*https:\/\/example\.com\//);
   assert.deepEqual(readFileSync(binary), original);
 });
