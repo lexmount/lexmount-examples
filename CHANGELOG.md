@@ -2,6 +2,13 @@
 
 [Release guide · 发布指南](RELEASING.md)
 
+## 0.7.2 — 2026-12-29
+
+### [Moli Web Fetch](products/moli/web-fetch/)
+
+- On macOS, the installer and verifier can now use the Codex CLI bundled with ChatGPT or Codex when the shell has no `codex` command. Verification also recognizes a read when the client adds a trailing `&` to the check URL.
+- 在 macOS 上，即使终端找不到 `codex` 命令，安装器和验证程序也能使用 ChatGPT 或 Codex 应用自带的 CLI。客户端在验证网址末尾多加一个 `&` 时，验证程序也能识别本次回执。
+
 ## 0.7.1 — 2026-12-29
 
 ### [Moli Web Fetch](products/moli/web-fetch/)

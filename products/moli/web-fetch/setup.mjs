@@ -62,7 +62,15 @@ const begin = '# >>> moli-web-fetch >>>',
   end = '# <<< moli-web-fetch <<<';
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
 function has(name) {
-  for (const folder of (process.env.PATH || '').split(':')) {
+  const folders = (process.env.PATH || '').split(':').filter(Boolean);
+  if (name === 'codex' && process.platform === 'darwin' &&
+      (existsSync(config) || existsSync(join(dirname(config), 'auth.json')))) {
+    for (const apps of [join(HOME, 'Applications'), '/Applications']) {
+      folders.push(join(apps, 'ChatGPT.app/Contents/Resources/codex-cli/bin'),
+                   join(apps, 'Codex.app/Contents/Resources'));
+    }
+  }
+  for (const folder of folders) {
     const candidate = resolve(folder, name);
     try {
       accessSync(candidate, constants.X_OK);
@@ -639,7 +647,7 @@ async function verify(client) {
   const shell = process.env.SHELL || '/bin/zsh';
   const cmd = codex
     ? [
-        project ? launcher : 'codex',
+        project ? launcher : has('codex') || 'codex',
         'exec',
         '--ephemeral',
         '--skip-git-repo-check',

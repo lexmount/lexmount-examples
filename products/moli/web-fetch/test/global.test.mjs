@@ -959,3 +959,30 @@ require('node:fs').writeFileSync('asked.json',JSON.stringify({prompt,args}));
   assert.ok(!args.includes('--tools'));
   assert.notEqual(r.status,0,'the client returned success without fetching');
 });
+
+test('a configured Mac desktop client works without a global codex command', (t) => {
+  const { home, config } = fixture(t);
+  const bundle = join(home, 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin');
+  mkdirSync(bundle, { recursive: true });
+  const cli = join(bundle, 'codex');
+  writeFileSync(cli, '#!/bin/sh\necho desktop\n', { mode: 0o755 });
+  mkdirSync(join(home, '.codex'));
+  const original = '[desktop]\n';
+  writeFileSync(config, original);
+  const env = { HOME: home, SHELL: '/bin/zsh', PATH: '/usr/bin:/bin', MOLI_BINARY: join(home, 'moli') };
+  const setup = fileURLToPath(new URL('../setup.mjs', import.meta.url));
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, ['--import',
+      "data:text/javascript,Object.defineProperty(process,'platform',{value:'darwin'})", setup, ...args],
+      { env, cwd: home, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  run('install');
+  assert.match(readFileSync(config, 'utf8'), /\[mcp_servers\.moli\]/);
+  assert.equal(run('resolve-codex'), cli);
+  env.PATH = home + ':' + env.PATH;
+  assert.equal(run('resolve-codex'), join(home, 'codex'));
+  run('uninstall');
+  assert.equal(readFileSync(config, 'utf8'), original);
+});

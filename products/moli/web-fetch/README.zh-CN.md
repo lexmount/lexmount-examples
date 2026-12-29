@@ -12,7 +12,7 @@
 
 ```text
 请为当前用户全局安装或原地更新 Moli Web Fetch，更新时保留 Moli 已配置的搜索来源。
-如有客户端命令，确保它在 PATH 中。补齐 Node.js 18+ 和 curl。
+使用已安装的客户端，按需补齐 Node.js 18+ 和 curl。
 在临时目录下载最新版安装脚本并原样执行，勿追加参数。
 curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
 sh moli-web-fetch.sh
