@@ -264,7 +264,8 @@ async function main() {
         const file = process.env.MOLI_WEB_STATUS, at = new Date().toISOString();
         const log = file + '.' + at.slice(0,10) + '.jsonl';
         const action = !unified ? 'WebFetch' : ['open','find','search'].includes(a.action) ? a.action : 'invalid';
-        const check = /^https:\/\/example\.com\/?\?(?:moli_)?check=([a-f0-9-]{36})&?$/.exec(typeof a.url === 'string' ? a.url : '')?.[1];
+        // Empty query separators and an empty fragment leave the probe unchanged.
+        const check = /^https:\/\/example\.com\/?\?&*(?:moli_)?check=([a-f0-9-]{36})&*#?$/.exec(typeof a.url === 'string' ? a.url : '')?.[1];
         const line = JSON.stringify({ ...status, at, action, chars:text.length, check }) + '\n';
         try {
           // UTC day files let concurrent servers append without renaming a live journal.

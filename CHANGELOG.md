@@ -2,6 +2,13 @@
 
 [Release guide · 发布指南](RELEASING.md)
 
+## 0.7.3 — 2026-12-29
+
+### [Moli Web Fetch](products/moli/web-fetch/)
+
+- A trailing `#` on the verification URL no longer causes a successful read to fail verification.
+- Claude Code 在验证网址末尾加上 `#` 时，已成功读取的网页也能通过验证。
+
 ## 0.7.2 — 2026-12-29
 
 ### [Moli Web Fetch](products/moli/web-fetch/)
