@@ -8,12 +8,22 @@ Run from this directory on macOS or Linux with Python 3.11+, Node.js 18+, curl a
 
 ```sh
 python3 prompts.py codex --lang en
-python3 prompts.py claude --lang zh
+python3 prompts.py claude --lang zh --rounds 3 --log-dir .
+python3 prompts.py claude --cache --redownload
+python3 diagnostics_check.py
 ```
 
 Use a disposable login with permission to run local commands. Codex needs file login. Claude Code needs an API key in the environment or its model settings. Each run uses model credits and a temporary home. The agent receives the README prompts and downloads the public release itself. The test checks a new URL after installation and update, then checks the original settings and native reader after removal. A temporary home isolates configuration but does not sandbox a process.
 
 请使用可执行本机命令的测试账号。Codex 需要文件登录，Claude Code 需要通过环境变量或模型设置提供 API Key。每次运行会消耗模型额度。两个客户端各用独立的临时用户目录，按 README 提示词自行下载线上发行版。安装和更新后分别用新网址验证回执，卸载后核对原配置和原生读页。临时目录只隔离配置，不限制进程访问权限。
+
+Each round starts clean. A failed round still counts even if the next passes. `--cache` adds an uninstall and a fresh install from the verified archive. `--redownload` forces a download on the update step. Run `diagnostics_check.py` to test failure reporting offline.
+
+The command prints a private diagnostics directory. Keep its JSONL files when reporting a failure. They record tool outcomes, permission denials, download errors, file changes and receipt IDs, without raw commands or model output. A client can exit successfully even if a command was denied.
+
+每轮都从空目录开始，后续成功不会抵消之前的失败。`--cache` 会额外验证卸载后能否用缓存重装，`--redownload` 在更新时强制重新下载。离线检查故障分类可运行 `diagnostics_check.py`。
+
+命令会打印诊断目录。反馈问题时请保留其中的 JSONL 文件。日志记录命令结果、权限拒绝、下载错误、文件变化及回执编号，不保存命令原文或模型输出。即使客户端正常退出，也要检查每一步是否执行成功。
 
 ## Standalone · 无需模型账号
 

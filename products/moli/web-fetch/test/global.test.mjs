@@ -145,7 +145,9 @@ test('an old successful call cannot verify a new session that skipped the tool',
   );
   configuredCodex(home, true);
   assert.match(run('logs').stdout, /Moli Web Fetch  OK  open  12 ms/);
-  assert.notEqual(run('verify', 'codex').status, 0);
+  const missing = run('verify', 'codex');
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /No matching read receipt/);
 });
 test('installed manager can create a project and reinstall when launchers lead PATH', (t) => {
   const { home, run } = fixture(t);
@@ -1221,4 +1223,94 @@ test('repeat install repairs a corrupt browser but never publishes an unreadable
   assert.equal(rejected.status, 1, rejected.stderr);
   assert.match(readFileSync(join(home, 'rejected-read'), 'utf8'), /^fetch .*https:\/\/example\.com\//);
   assert.deepEqual(readFileSync(binary), original);
+});
+
+test('opt-in archive cache survives removal, rejects damage and can be bypassed', t => {
+  const {home,run} = fixture(t);
+  const fetches = () => readFileSync(join(home,'downloads'),'utf8').trim().split('\n').length;
+  const install = (...flags) => {
+    const r = run('install', ...flags);
+    assert.equal(r.status, 0, r.stderr);
+  };
+  install('--cache');
+  assert.equal(run('uninstall').status, 0);
+  install('--cache');
+  assert.equal(fetches(), 1);
+  install('--redownload');
+  assert.equal(fetches(), 2);
+  assert.equal(run('uninstall').status, 0);
+  const dir = join(home,'.cache/moli-web-fetch');
+  const archives = readdirSync(dir).filter(f => f.endsWith('.tar.gz'));
+  assert.equal(archives.length, 1);
+  writeFileSync(join(dir,archives[0]),'corrupt');
+  install('--cache');
+  assert.equal(fetches(), 3);
+  assert.equal(run('uninstall').status, 0);
+  release(home,'2.4.6',600);
+  install('--cache');
+  assert.equal(fetches(), 4);
+  assert.equal(readdirSync(dir).filter(f => f.endsWith('.tar.gz')).length, 1);
+});
+
+test('forced redownload keeps client scope and preserves a working browser on failure', t => {
+  const {home, config, run} = fixture(t);
+  assert.equal(run('install','--client','codex').status, 0);
+  const browser = join(home,'.moli-web/bin/moli');
+  const before = readFileSync(config);
+  const old = statSync(browser).ino;
+  const forced = run('install','--redownload');
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.notEqual(statSync(browser).ino, old);
+  const current = statSync(browser).ino;
+  assert.ok(!existsSync(join(home,'.moli-web/claude-mcp.json')));
+  assert.ok(!existsSync(join(home,'.cache/moli-web-fetch')));
+  writeFileSync(join(home,'release.tar.gz'), 'damaged');
+  assert.match(run('install','--redownload').stderr, /checksum mismatch/);
+  release(home,'2.3.0');
+  assert.notEqual(run('install','--redownload').status, 0);
+  assert.deepEqual(readFileSync(config),before);
+  assert.equal(statSync(browser).ino, current);
+});
+
+test('verification distinguishes a client failure from an unsuccessful page read', t => {
+  const {home,run} = fixture(t);
+  writeFileSync(join(home,'.bashrc'), '');
+  assert.equal(run('install','--client','claude').status, 0);
+  const cli = join(home,'claude');
+  writeFileSync(cli,'#!/bin/sh\nexit 17\n');
+  const verify = () => spawnSync(process.execPath,[join(home,'.moli-web/setup.mjs'),'verify','claude'],
+    {env:{HOME:home,PATH:home+':'+process.env.PATH,SHELL:'/bin/bash'},encoding:'utf8'});
+  const failed = verify();
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.match(failed.stderr, /verification client exited: 17/);
+  writeFileSync(cli, `#!${process.execPath}
+const id = process.argv.join(' ').match(/check=([0-9a-f-]+)/)[1];
+require('node:fs').appendFileSync(process.env.HOME+'/.moli-web/claude-last.json.jsonl',
+  JSON.stringify({check:id,ok:false,action:'WebFetch',at:new Date().toISOString()})+'\\n');
+`);
+  const rejected = verify();
+  assert.equal(rejected.status, 1, rejected.stderr);
+  assert.match(rejected.stderr, /received the request but could not read/);
+  writeFileSync(cli,readFileSync(cli,'utf8').replace('ok:false','ok:true') + '\nprocess.exitCode = 17;\n');
+  const late = verify();
+  assert.equal(late.status, 1);
+  assert.match(late.stderr, /client exited: 17.*read succeeded/);
+});
+
+test('cache flags work after client options and never write to an unsafe directory', t => {
+  const {home,run} = fixture(t);
+  const dir = join(home,'.cache/moli-web-fetch');
+  mkdirSync(dir, {recursive:true});
+  chmodSync(dir,0o777);
+  const unsafe = run('install','--cache','--client','mcp');
+  assert.notEqual(unsafe.status, 0);
+  assert.match(unsafe.stderr, /cache directory/);
+  assert.deepEqual(readdirSync(dir), []);
+  chmodSync(dir,0o700);
+  const safe = run('install','--client','mcp','--cache');
+  assert.equal(safe.status, 0, safe.stderr);
+  const forced = run('install','--client','mcp','--redownload');
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.equal(readFileSync(join(home,'downloads'),'utf8'),'download\ndownload\n');
+  assert.notEqual(run('install','--redownload','--cache').status, 0);
 });

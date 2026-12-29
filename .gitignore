@@ -11,3 +11,4 @@ products/moli/web-fetch/benchmark/results/
 *.py[cod]
 .pytest_cache/
 /dist/
+moli-prompts-*/
