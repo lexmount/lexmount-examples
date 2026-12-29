@@ -52,6 +52,11 @@ test('tool status identifies the reader without disclosing URLs or page content'
       ['https://example.org/?private=query'], ['file:///private'],
       ['https://example.com/?check=' + id + '&', id],
       ['https://example.com?check=' + id, id],
+      ['https://example.com/?check=' + id + '#', id],
+      ['https://example.com/?check=' + id + '&#', id],
+      ['https://example.com/?check=' + id + '&check=' + id],
+      ['https://example.com/?check=' + id + '#private'],
+      ['https://example.com/other?check=' + id],
       ['https://example.org/?check=' + id],
       ['https://example.com/?check=' + id + '&private=value'],
     ]) {
