@@ -1,6 +1,7 @@
 """Summarize tool results without recording prompts, commands, credentials or page content."""
 import json
 import re
+import shlex
 
 
 def summarize(client, output):
@@ -44,11 +45,37 @@ def summarize(client, output):
         yield describe(command, 'denied' if key in denied else 'missing', '')
 
 
+def command_actions(command):
+    """The README asks for separate calls. Never infer execution from text arguments."""
+    try:
+        words = shlex.split(command)
+        if len(words) == 3 and words[0].split('/')[-1] in ('bash', 'zsh', 'sh') and words[1] in ('-c', '-lc'):
+            words = shlex.split(words[2])
+    except ValueError:
+        return []
+    if words[:3] == ['unset', 'MOLI_BINARY', '&&'] or (words[:1] == ['cd'] and words[2:3] == ['&&']):
+        words = words[3:]
+    if words[:3] == ['env', '-u', 'MOLI_BINARY']:
+        words = words[3:]
+    if not words:
+        return []
+    executable = words[0].split('/')[-1]
+    if executable not in ('curl', 'sh', 'node'):
+        return []
+    if any(word in ('&&', '||', '|', ';', '&') for word in words):
+        return ['compound']
+    if executable == 'curl' and 'https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh' in words:
+        return ['download']
+    if executable == 'sh' and len(words) >= 2 and words[1].split('/')[-1] == 'moli-web-fetch.sh':
+        return ['installer']
+    if executable == 'node' and len(words) == 3 and words[1].endswith('/.moli-web/setup.mjs'):
+        if words[2] in ('verify', 'uninstall'):
+            return [words[2]]
+    return []
+
+
 def describe(command, state, output, code=None):
-    actions = [name for name, marker in (
-        ('download', 'github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh'),
-        ('installer', 'sh moli-web-fetch.sh'), ('verify', 'setup.mjs verify'),
-        ('uninstall', 'setup.mjs uninstall')) if marker in command]
+    actions = command_actions(command)
     row = dict(actions=actions, result=state)
     if code is not None:
         row['exit'] = code
@@ -59,7 +86,7 @@ def describe(command, state, output, code=None):
             row[key] = int(match[1])
     for marker, label in [('checksum mismatch', 'checksum'), ('Moli Web Fetch: cache hit', 'cache_hit'),
                           ('Moli Web Fetch: downloaded', 'downloaded'), ('Moli Web Fetch: reused', 'reused'),
-                          ('Moli Web Fetch OK', 'verified'), ('read succeeded', 'read_succeeded'), ('No matching read receipt', 'missing_receipt'),
+                          ('read succeeded', 'read_succeeded'), ('No matching read receipt', 'missing_receipt'),
                           ('verification client exited', 'client_failed'), ('verification process failed', 'spawn_failed'),
                           ('could not read the verification page', 'read_failed'), ('verification failed', 'verify_failed'),
                           ('Operation not permitted', 'os_denied'), ('Permission denied', 'os_denied'), ('No such file or directory', 'path'),
@@ -67,6 +94,11 @@ def describe(command, state, output, code=None):
                           ('Configured (not verified yet)', 'configured'), ('Moli Web Fetch removed', 'removed')]:
         if marker in output:
             row[label] = True
+    if actions == ['verify']:
+        receipt = re.search(r'(?m)^(?:claude|codex) Moli Web Fetch OK \S+ \d+ ms '
+                            r'([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$', output)
+        if receipt:
+            row['receipt'] = receipt[1]
     if actions and state == 'ok':
         if row.get('os_denied'):
             row['result'] = 'denied'
@@ -80,6 +112,8 @@ def describe(command, state, output, code=None):
 def require_steps(phase, rows):
     """A request is not evidence of execution. Only completed commands advance a phase."""
     required = ['uninstall'] if phase.startswith('restore') else ['download', 'installer', 'verify']
+    if any('compound' in row['actions'] and row['result'] == 'ok' for row in rows):
+        raise RuntimeError(f'{phase}: run prompt commands separately')
     position = -1
     for step in required:
         matching = [(i, row) for i, row in enumerate(rows) if i > position and step in row['actions']]
@@ -88,5 +122,6 @@ def require_steps(phase, rows):
         position, row = matching[-1]
         if row['result'] != 'ok':
             raise RuntimeError(f"{phase}: {step} {row['result']}")
-        if step == 'verify' and not row.get('verified'):
+        if step == 'verify' and not row.get('receipt'):
             raise RuntimeError(f'{phase}: verify produced no fresh receipt')
+    return row.get('receipt')

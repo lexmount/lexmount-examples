@@ -25,11 +25,11 @@ class PromptEvidence(unittest.TestCase):
         rows = [dict(actions=[step], result='ok') for step in ['download', 'installer', 'verify']]
         with self.assertRaisesRegex(RuntimeError, 'verify produced no fresh receipt'):
             require_steps('update', rows)
-        rows[-1]['verified'] = True
+        rows[-1]['receipt'] = 'new'
         require_steps('update', rows)
 
     def test_receipt_from_before_the_last_install_does_not_count(self):
-        rows = [dict(actions=[step], result='ok', verified=step == 'verify')
+        rows = [dict(actions=[step], result='ok', receipt=step == 'verify')
                 for step in ['download', 'installer', 'verify', 'installer']]
         with self.assertRaisesRegex(RuntimeError, 'verify'):
             require_steps('update', rows)
@@ -38,7 +38,7 @@ class PromptEvidence(unittest.TestCase):
     def test_a_failed_final_attempt_cannot_be_hidden_by_an_earlier_success(self):
         for action in ['download', 'installer', 'verify']:
             with self.subTest(action=action):
-                rows = [dict(actions=[step], result='ok', verified=step == 'verify')
+                rows = [dict(actions=[step], result='ok', receipt=step == 'verify')
                         for step in ['download', 'installer', 'verify']]
                 failure = dict(actions=[action], result='error')
                 with self.assertRaisesRegex(RuntimeError, action + ' error'):
@@ -54,6 +54,21 @@ class PromptEvidence(unittest.TestCase):
                             aggregated_output=output)
                 row, = summarize('codex', json.dumps(dict(type='item.completed', item=item)))
                 self.assertEqual(row['result'], expected)
+
+    def test_echo_and_compound_commands_cannot_replace_a_verifier(self):
+        command = 'node ~/.moli-web/setup.mjs verify'
+        check_id = '01234567-1234-4567-89ab-0123456789ab'
+        line = 'claude Moli Web Fetch OK 2026-12-29T10:48:22.637Z 1149 ms ' + check_id
+
+        def parse(cmd, output):
+            item = dict(type='command_execution', command=cmd, exit_code=0, aggregated_output=output)
+            return next(summarize('codex', json.dumps(dict(type='item.completed', item=item))))
+
+        self.assertFalse(parse('echo ' + command, line)['actions'])
+        self.assertNotIn('receipt', parse(command, 'Moli Web Fetch OK'))
+        self.assertEqual(parse("/bin/zsh -lc '" + command + "'", line)['receipt'], check_id)
+        with self.assertRaisesRegex(RuntimeError, 'separately'):
+            require_steps('update', [parse('sh moli-web-fetch.sh && ' + command, line)])
 
     def test_network_failure_is_distinct_from_denial(self):
         item = dict(type='command_execution', exit_code=22, aggregated_output='curl: (22) returned error: 503',

@@ -110,7 +110,13 @@ def exercise(client, language, home, record, redownload, cache):
             record(phase=phase, **row)
         record(phase=phase, event='client', exit=result.returncode)
         check(result.returncode == 0, f'{phase}: {client} exited {result.returncode}')
-        require_steps(phase, rows)
+        verification = require_steps(phase, rows)
+        if verification:
+            proof = call('node', app / 'setup.mjs', 'proof', verification)
+            at = datetime.fromisoformat(proof.split()[4].replace('Z', '+00:00'))
+            check(at.timestamp() >= (app / 'setup.mjs').stat().st_mtime_ns / 1e9,
+                  'Verification receipt predates this installation')
+            record(phase=phase, event='verification', id=verification)
         if phase == 'reinstall':
             check(any(row.get('cache_hit') and row['result'] == 'ok' for row in rows), 'No verified cache hit')
 
