@@ -1063,3 +1063,26 @@ test('a current private release needs no binary download on update', t => {
   assert.equal(result.status,0,result.stderr);
   assert.equal(statSync(file).ino,before);
 });
+
+test('user-selected browsers survive manager reinstalls, updates and removal even inside bin', t => {
+  for (const inside of [false, true]) {
+    const { home, config, run } = fixture(t);
+    const app = join(home, '.moli-web');
+    const file = inside ? join(app, 'bin/moli') : join(home, 'pinned');
+    if (inside) mkdirSync(join(app, 'bin'), {recursive: true});
+    const body = '#!/bin/sh\nprintf "%0500d" 1\n';
+    writeFileSync(file, body, {mode: 0o755});
+    const env = {HOME:home, SHELL:'/bin/zsh', PATH:home+':'+process.env.PATH};
+    const setup = fileURLToPath(new URL('../setup.mjs', import.meta.url));
+    const first = spawnSync(process.execPath,[setup,'install','--client','codex'],
+      {env:{...env,MOLI_BINARY:file},encoding:'utf8'});
+    assert.equal(first.status,0,first.stderr);
+    writeFileSync(join(home,'curl'),'#!/bin/sh\nexit 22\n');
+    const again = spawnSync(process.execPath,[join(app,'setup.mjs'),'install'],{env,encoding:'utf8'});
+    assert.equal(again.status,0,again.stderr);
+    assert.equal(run('install').status,0);
+    assert.ok(readFileSync(config,'utf8').includes(file));
+    assert.equal(run('uninstall').status,0);
+    assert.equal(readFileSync(file,'utf8'),body);
+  }
+});

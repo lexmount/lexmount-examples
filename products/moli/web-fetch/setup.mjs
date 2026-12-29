@@ -525,7 +525,7 @@ function show(history) {
   if (existsSync(portable)) {
     console.log('Moli Web Fetch — MCP configuration:', portable);
     const binary = JSON.parse(read(portable)).mcpServers?.moli?.env?.MOLI_BINARY;
-    if (binary) console.log(binary === managed ? 'Private Moli:' : 'External Moli:', binary);
+    if (binary) console.log(binary === managed && previous.downloaded ? 'Private Moli:' : 'External Moli:', binary);
   }
   for (const h of hosts)
     console.log(
@@ -802,17 +802,17 @@ function currentBrowser(path) {
   }
 }
 // Test a new browser before changing any registrations. Publish it last, on the same filesystem.
-async function installBrowser(binary, files, change) {
+async function installBrowser(external, files, change) {
   const target = outputPath(managed);
   let stage;
   try {
-    if (binary === managed) {
+    if (!external) {
       if (existsSync(dirname(target)) && !lstatSync(dirname(target)).isDirectory())
         throw Error('Expected a private bin directory.');
       if (existsSync(target) && (!previous.downloaded || !lstatSync(target).isFile()))
         throw Error('Refusing to replace an unmanaged file at ' + target);
     }
-    if (binary === managed && !(existsSync(target) && currentBrowser(target))) {
+    if (!external && !(existsSync(target) && currentBrowser(target))) {
       mkdirSync(dirname(target), { recursive: true });
       stage = mkdtempSync(join(dirname(target), '.download-'));
       const script = execFileSync('curl', [
@@ -825,7 +825,7 @@ async function installBrowser(binary, files, change) {
       });
       process.env.MOLI_BINARY = join(stage, 'moli');
       if (!lstatSync(process.env.MOLI_BINARY).isFile()) throw Error('Expected a Moli executable.');
-    } else process.env.MOLI_BINARY = binary;
+    } else process.env.MOLI_BINARY = external || managed;
     const { readPage } = await import('./server.mjs');
     await readPage('https://example.com/');
     if (!staging) mkdirSync(DIR, { recursive: true });
@@ -854,7 +854,7 @@ async function configure(client) {
     throw Error('Existing launcher directory: ' + dirname(shim));
   const settings = !project && cc && existsSync(dirname(editor)) ? editorText() : null;
   const created = previous.created || (cc ? [...rcs, editor].filter((f) => !existsSync(f)) : undefined);
-  const override = process.env.MOLI_BINARY;
+  const override = process.env.MOLI_BINARY || previous.external;
   const binary = !override ? managed : override.includes('/') ? resolve(override) : has(override);
   if (!binary) throw Error('MOLI_BINARY was not found on PATH.');
   const provider = cx ? await codexProvider() : previous.codexSearch;
@@ -872,7 +872,7 @@ async function configure(client) {
   if (cx) files.push(...(project ? [launcher] : [state, config]));
   if (cc) files.push(wrapper, mcp, ...(project ? [] : [shim, ...shellFiles()]));
   if (settings) files.push(editorWrapper, editor);
-  await installBrowser(binary, files, () => {
+  await installBrowser(override && binary, files, () => {
     if (staging || HERE !== realpathSync(DIR))
       for (const f of ['server.mjs', 'setup.mjs']) save(join(DIR, f), read(join(HERE, f)));
     if (project && !existsSync(join(DIR, '.gitignore'))) save(join(DIR, '.gitignore'), '*\n');
@@ -881,8 +881,8 @@ async function configure(client) {
       manifest,
       q({
         ...previous,
-        downloaded: previous.downloaded || binary === managed,
-        external: binary !== managed,
+        downloaded: !override || (binary !== managed && !!previous.downloaded),
+        external: override ? binary : null,
         readerSearch: reader,
         codexSearch: provider,
         hosts: plans.map((p) => p.record),
@@ -990,7 +990,7 @@ else if (refresh) {
   let plans, claudeSpec;
   if (adopt) {
     registration.downloaded = true;
-    registration.external = false;
+    registration.external = null;
     if (existsSync(mcp)) {
       claudeSpec = JSON.parse(read(mcp));
       const env = claudeSpec.mcpServers.moli.env;
@@ -1019,7 +1019,7 @@ else if (refresh) {
     if (migrate || plans) save(manifest, q(registration));
     for (const name of ['server.mjs', 'setup.mjs']) save(join(DIR, name), readFileSync(join(HERE, name), 'utf8'));
   };
-  if (adopt || (previous.downloaded && old === managed)) await installBrowser(managed, runtime, update);
+  if (adopt || (previous.downloaded && old === managed)) await installBrowser(null, runtime, update);
   else applySettings(runtime, update);
   if (provider) console.log('Codex web:', searchMessage[provider]);
   console.log('Moli Web Fetch updated. Restart affected clients.', DIR);

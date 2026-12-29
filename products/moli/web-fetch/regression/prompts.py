@@ -28,8 +28,8 @@ def exercise(client, language, home):
                LANG='en_US.UTF-8', XDG_CONFIG_HOME=str(home / '.config'))
     for name in ['node', 'curl', client]:
         exe = shutil.which(name)
-        if name == 'codex' and not exe:
-            exe = subprocess.check_output(['node', ROOT / 'setup.mjs', 'resolve-codex'], text=True).strip()
+        if name == client:
+            exe = subprocess.check_output(['node', ROOT / 'setup.mjs', 'resolve-' + name], text=True).strip()
         check(exe, f'Missing {name}')
         (tools / name).symlink_to(Path(exe).resolve())
     check(not shutil.which('moli', path=env['PATH']) and not app.exists(), 'Expected a clean machine')
