@@ -12,7 +12,7 @@
 
 ```text
 请为当前用户全局安装或原地更新 Moli Web Fetch，更新时保留 Moli 已配置的搜索来源。
-如有客户端命令，确保它在 PATH 中。补齐 Node.js 18+ 和 curl。
+使用已安装的客户端，按需补齐 Node.js 18+ 和 curl。
 在临时目录下载最新版安装脚本并原样执行，勿追加参数。
 curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
 sh moli-web-fetch.sh
@@ -26,9 +26,9 @@ sh moli-web-fetch.sh
 ```text
 请卸载当前用户的 Moli Web Fetch，运行
 node ~/.moli-web/setup.mjs uninstall
-只清理本次安装添加的连接器，保留其他修改。
-告诉我哪些客户端需要重启。重启后在新会话中读一次网页，
-不指定工具，确认使用的是安装前的读取方式。
+让卸载程序恢复原设置，不要手动修改文件。
+报告执行结果和需要重启的客户端后就结束。
+只在重启后的新会话里验证原来的网页读取功能。
 ```
 
 [Codex 替换图](moli-web-fetch-codex.webp) · [Claude Code 替换图](moli-web-fetch-claude.webp) · [下载安装脚本](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh) · [54 秒视频](demo.mp4) · [八类网页实测](#八类网页实测) · [六组结果](#六组结果) · [复现评测](benchmark/README.zh-CN.md)

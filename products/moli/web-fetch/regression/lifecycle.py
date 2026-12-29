@@ -58,7 +58,8 @@ def read_native(call, client):
                    '--allowedTools', 'WebFetch', '--output-format', 'stream-json', '--verbose',
                    '--no-session-persistence')
         events = [json.loads(line) for line in out.splitlines() if line.startswith('{')]
-        content = [c for e in events for c in e.get('message', {}).get('content', []) if isinstance(c, dict)]
+        content = [c for e in events if isinstance(e.get('message'), dict)
+                   for c in e['message'].get('content', []) if isinstance(c, dict)]
         ids = {c['id'] for c in content if c.get('name') == 'WebFetch' and c['input']['url'] == url}
         assert any(c.get('tool_use_id') in ids and not c.get('is_error') for c in content), 'No native WebFetch'
         answer = events[-1].get('result', '')
@@ -97,6 +98,9 @@ def exercise(root, clients):
     manager = folder / 'setup.mjs'
 
     def call(*cmd, **kw):
+        if cmd[0] == 'codex' and not shutil.which('codex', path=env['PATH']):
+            cli = run(env, work, 'node', ROOT / 'setup.mjs', 'resolve-codex').strip()
+            cmd = (cli, *cmd[1:])
         return run(env, work, *cmd, **kw)
 
     def manage(*args, **kw):

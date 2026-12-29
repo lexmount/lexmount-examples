@@ -12,7 +12,7 @@ On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%
 
 ```text
 Install or update Moli Web Fetch for my user. On update, keep the existing Moli search provider.
-If this client has a CLI, put it on PATH. Install Node.js 18+ and curl if needed.
+Use the existing client. Install Node.js 18+ and curl if needed.
 In a temporary directory run these commands exactly, with no extra flags.
 curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
 sh moli-web-fetch.sh
@@ -27,9 +27,9 @@ ask to read a URL without naming a tool. Check the receipt before reporting.
 ```text
 Uninstall Moli Web Fetch for my user by running
 node ~/.moli-web/setup.mjs uninstall
-Remove only connectors added by this installation. Keep unrelated edits.
-Tell me which clients to restart. In a fresh session, read a URL
-without naming a tool and confirm the previous reader handled it.
+Let the uninstaller restore my settings. Do not edit files by hand.
+Report the result and which clients to restart, then stop.
+Check the previous reader only in a fresh session after restart.
 ```
 
 [Codex diagram](moli-web-fetch-codex.webp) · [Claude Code diagram](moli-web-fetch-claude.webp) · [Watch the 54-second demo](demo.mp4) · [Eight worked examples](#eight-worked-examples) · [Standalone installer](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh)

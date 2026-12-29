@@ -47,7 +47,14 @@ test('tool status identifies the reader without disclosing URLs or page content'
   const status = join(dir, 'last-call.json');
   const env = { ...process.env, HOME: home, MOLI_WEB_STATUS: status, MOLI_BINARY: binary };
   for (const tools of ['fetch', 'web']) {
-    for (const url of ['https://example.org/?private=query', 'file:///private']) {
+    const id = '66d166d8-e44e-4e16-a3a7-c091b60d4bbc';
+    for (const [url, check] of [
+      ['https://example.org/?private=query'], ['file:///private'],
+      ['https://example.com/?check=' + id + '&', id],
+      ['https://example.com?check=' + id, id],
+      ['https://example.org/?check=' + id],
+      ['https://example.com/?check=' + id + '&private=value'],
+    ]) {
       const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tools === 'web' ? 'web' : 'web_fetch', arguments: tools === 'web' ? { action:'open', url } : { url } } };
       const child = spawnSync(process.execPath, [join(root, 'server.mjs'), '--tools', tools], { input: JSON.stringify(request) + '\n', env });
       assert.equal(child.status, 0, child.stderr.toString());
@@ -57,6 +64,7 @@ test('tool status identifies the reader without disclosing URLs or page content'
       assert.equal(result._meta.provider, 'Moli Web Fetch');
       const line = spawnSync(join(root, 'install.sh'), ['status'], { env }).stdout.toString();
       assert.match(line, success ? /Moli Web Fetch  OK/ : /Moli Web Fetch  FAILED/);
+      assert.equal(JSON.parse(readFileSync(status)).check, check);
       assert.doesNotMatch(readFileSync(status, 'utf8'), /private|sample-body|example.org/);
       if (success && tools === 'fetch') assert.match(result.content[0].text, /^sample-body/);
     }
