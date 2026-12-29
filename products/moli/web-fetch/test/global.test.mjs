@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -19,12 +20,46 @@ import { spawnSync as runSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const spawnSync = (cmd, args, opts) => runSync(cmd, args, { timeout: 15000, killSignal: 'SIGKILL', ...opts });
+function release(home, version = '2.4.5', size = 500) {
+  const target = {
+    'darwin-arm64': 'aarch64-apple-darwin',
+    'darwin-x64': 'x86_64-apple-darwin',
+    'linux-arm64': 'aarch64-unknown-linux-gnu',
+    'linux-arm': 'armv7-unknown-linux-gnueabihf',
+    'linux-x64': 'x86_64-unknown-linux-gnu',
+  }[process.platform + '-' + process.arch];
+  const name = 'moli-' + target + '.tar.gz';
+  const dir = 'moli-v' + version + '-' + target;
+  mkdirSync(join(home, dir), { recursive:true });
+  writeFileSync(join(home, dir, 'moli'), `#!/bin/sh
+if [ "$1" = --version ]; then echo "moli ${version}"; else ${size ? 'printf "%0' + size + 'd" 1' : 'echo "$@" > "$HOME/rejected-read"; exit 1'}; fi
+`, { mode: 0o755 });
+  const tar = spawnSync('/usr/bin/tar', ['-czf','release.tar.gz',dir], {cwd:home});
+  assert.equal(tar.status, 0, tar.stderr.toString());
+  const digest = 'sha256:' + createHash('sha256').update(readFileSync(join(home,'release.tar.gz'))).digest('hex');
+  const metadata = JSON.stringify({tag_name:'v'+version, assets:[{name,digest}]});
+  writeFileSync(join(home, 'curl'), `#!/bin/sh
+[ "$1" = --proto ] && [ "$2" = '=https' ] && [ "$3" = --tlsv1.2 ] && [ "$4" = -fsSL ] || exit 22
+shift 4
+if [ "$1" = --retry ]; then shift 2; fi
+case "$*" in
+  "--max-time 15 https://api.github.com/repos/lexmount/moli/releases/latest") echo '${metadata}' ;;
+  "https://github.com/lexmount/moli/releases/download/v${version}/${name} -o "*)
+    echo download >> "$HOME/downloads"
+    /bin/cp "$HOME/release.tar.gz" "$3" ;;
+  *) exit 22 ;;
+esac
+`, {mode: 0o755});
+}
 function fixture(t, options = {}) {
   const home = mkdtempSync(join(tmpdir(), 'new user '));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = { ...options, HOME: home, SHELL: '/bin/zsh', PATH: home + ':' + process.env.PATH };
   for (const name of ['codex', 'claude', 'moli'])
     writeFileSync(join(home, name), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
+  release(home);
+  symlinkSync('/usr/bin/tar', join(home,'tar'));
+  if (process.platform === 'linux') symlinkSync('/usr/bin/gzip', join(home,'gzip'));
   const vs = join(home, process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Code/User');
   mkdirSync(vs, { recursive: true });
   const failWrite = (file, cwd = home, options = [], vars = {}) => {
@@ -291,6 +326,7 @@ test('project installation can retry after an interrupted download', (t) => {
   assert.ok(existsSync(join(home, 'curl-called')));
   assert.ok(!existsSync(join(cwd, '.moli-web')));
   writeFileSync(join(home, 'moli'), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
+  release(home);
   assert.equal(go().status, 0);
 });
 test('manager reinstalls with a symlinked home', (t) => {
@@ -416,20 +452,10 @@ test('late project failures leave a clean retry with either an existing or a dow
   for (const downloaded of [false, true]) {
     if (downloaded) {
       rmSync(join(home, 'moli'));
-      writeFileSync(
-        join(home, 'curl'),
-        `#!/bin/sh
-cat <<'SCRIPT'
-mkdir -p "$MOLI_INSTALL_DIR"
-printf '#!/bin/sh\\nprintf "%%0500d" 1\\n' > "$MOLI_INSTALL_DIR/moli"
-chmod +x "$MOLI_INSTALL_DIR/moli"
-SCRIPT
-`,
-        { mode: 0o755 },
-      );
-      for (const cmd of ['cat', 'mkdir', 'chmod']) symlinkSync('/bin/' + cmd, join(home, cmd));
     }
-    failWrite(join(realpathSync(cwd), '.moli-web', 'install.json'), cwd, args, { PATH: home });
+    failWrite(join(realpathSync(cwd), '.moli-web', 'install.json'), cwd, args, {
+      PATH: home, ...(!downloaded ? { MOLI_BINARY: join(home, 'moli') } : {}),
+    });
     assert.ok(!existsSync(dir));
     assert.deepEqual(readdirSync(cwd), []);
   }
@@ -985,4 +1011,214 @@ test('a configured Mac desktop client works without a global codex command', (t)
   assert.equal(run('resolve-codex'), join(home, 'codex'));
   run('uninstall');
   assert.equal(readFileSync(config, 'utf8'), original);
+});
+
+test('a private browser survives failed upgrades and never replaces a shared Moli', t => {
+  const {home,run,config} = fixture(t);
+  const other = join(home,'moli');
+  const local = join(home,'.local/bin/moli');
+  mkdirSync(join(home,'.local/bin'), {recursive:true});
+  symlinkSync(other, local);
+  writeFileSync(other,'#!/bin/sh\nexit 23\n');
+  const app = join(home,'.moli-web');
+  const binary = join(app,'bin/moli');
+  const install = run('install');
+  assert.equal(install.status,0,install.stderr);
+  const first = readFileSync(binary);
+  for (const path of [config,join(app,'claude-mcp.json'),join(app,'mcp.json')])
+    assert.ok(readFileSync(path,'utf8').includes(binary));
+  release(home,'2.4.6',600);
+  writeFileSync(join(home,'release.tar.gz'),readFileSync(join(home,'release.tar.gz')).subarray(0,32));
+  const failed = run('install');
+  assert.notEqual(failed.status,0);
+  assert.match(failed.stderr,/checksum/i);
+  assert.deepEqual(readFileSync(binary),first);
+  release(home,'2.4.6',600);
+  assert.equal(run('install').status,0);
+  assert.notDeepEqual(readFileSync(binary),first);
+  assert.equal(run('uninstall').status,0);
+  assert.ok(!existsSync(binary));
+  assert.equal(readFileSync(local,'utf8'),'#!/bin/sh\nexit 23\n');
+});
+
+for (const args of [[], ['--client','codex'], ['--client','claude']])
+test('migrate a PATH-based installation without losing search or uninstall settings ' + args.join(' '), t => {
+  const {home,config,run} = fixture(t);
+  const app = join(home,'.moli-web');
+  const old = join(home,'moli');
+  const original = 'web_search = "disabled"\n';
+  mkdirSync(join(home,'.codex'));
+  writeFileSync(config,original);
+  const setup = fileURLToPath(new URL('../setup.mjs',import.meta.url));
+  const env = {HOME:home, SHELL:'/bin/zsh', PATH:home+':'+process.env.PATH, MOLI_BINARY:old};
+  const first = spawnSync(process.execPath,[setup,'install'],{env});
+  assert.equal(first.status,0,first.stderr.toString());
+  // Older installers did not record whether an existing executable was selected explicitly.
+  const manifest = join(app,'install.json');
+  const prior = JSON.parse(readFileSync(manifest));
+  delete prior.external;
+  delete prior.downloaded;
+  writeFileSync(manifest, JSON.stringify(prior));
+  const update = run('install',...args);
+  assert.equal(update.status,0,update.stderr);
+  assert.equal(JSON.parse(readFileSync(manifest)).codexSearch,'off');
+  for (const f of [config,join(app,'claude-mcp.json'),join(app,'mcp.json')])
+    assert.ok(readFileSync(f,'utf8').includes(join(app,'bin/moli')));
+  assert.equal(run('uninstall').status,0);
+  assert.equal(readFileSync(config,'utf8'),original);
+  assert.ok(existsSync(old));
+});
+
+test('a current private release needs no binary download on update', t => {
+  const {home,run} = fixture(t);
+  assert.equal(run('install').status,0);
+  const file = join(home,'.moli-web/bin/moli');
+  const before = statSync(file).ino;
+  const result = run('install');
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(statSync(file).ino,before);
+  writeFileSync(join(home,'curl'),'#!/bin/sh\nexit 22\n');
+  const offline = run('install');
+  assert.equal(offline.status,0,offline.stderr);
+  assert.match(offline.stderr,/keeping/i);
+  assert.equal(statSync(file).ino,before);
+  assert.equal(readFileSync(join(home,'downloads'),'utf8'),'download\n');
+});
+
+test('user-selected browsers survive manager reinstalls, updates and removal even inside bin', t => {
+  for (const inside of [false, true]) {
+    const { home, config, run } = fixture(t);
+    const app = join(home, '.moli-web');
+    const file = inside ? join(app, 'bin/moli') : join(home, 'pinned');
+    if (inside) mkdirSync(join(app, 'bin'), {recursive: true});
+    const body = '#!/bin/sh\nprintf "%0500d" 1\n';
+    writeFileSync(file, body, {mode: 0o755});
+    const env = {HOME:home, SHELL:'/bin/zsh', PATH:home+':'+process.env.PATH};
+    const setup = fileURLToPath(new URL('../setup.mjs', import.meta.url));
+    const first = spawnSync(process.execPath,[setup,'install','--client','codex'],
+      {env:{...env,MOLI_BINARY:file},encoding:'utf8'});
+    assert.equal(first.status,0,first.stderr);
+    writeFileSync(join(home,'curl'),'#!/bin/sh\nexit 22\n');
+    const again = spawnSync(process.execPath,[join(app,'setup.mjs'),'install'],{env,encoding:'utf8'});
+    assert.equal(again.status,0,again.stderr);
+    assert.equal(run('install').status,0);
+    assert.ok(readFileSync(config,'utf8').includes(file));
+    assert.equal(run('uninstall').status,0);
+    assert.equal(readFileSync(file,'utf8'),body);
+  }
+});
+
+test('a browser selected on update applies to every client and survives uninstall', t => {
+  const { home, config, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const app = join(home, '.moli-web');
+  const file = join(home, 'moli');
+  const setup = fileURLToPath(new URL('../setup.mjs', import.meta.url));
+  const env = { HOME: home, PATH: home + ':' + process.env.PATH, MOLI_BINARY: file };
+  const result = spawnSync(process.execPath, [setup, 'install'], {env, encoding:'utf8'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(run('install').status, 0);
+  for (const f of [config, join(app, 'claude-mcp.json'), join(app, 'mcp.json')])
+    assert.ok(readFileSync(f, 'utf8').includes(file));
+  assert.equal(run('uninstall').status, 0);
+  assert.ok(existsSync(file));
+  assert.ok(!existsSync(join(app, 'bin/moli')));
+});
+
+test('diagnostics remain available with damaged portable settings', t => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const file = join(home, '.moli-web/mcp.json');
+  writeFileSync(file, '{');
+  for (const action of ['status', 'logs']) {
+    const result = run(action);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /mcp.json/);
+    assert.equal(readFileSync(file, 'utf8'), '{');
+  }
+});
+
+test('a damaged Claude registration stops a browser switch before Codex changes', t => {
+  const {home, config, run} = fixture(t);
+  assert.equal(run('install').status, 0);
+  const before = readFileSync(config);
+  writeFileSync(join(home,'.moli-web/claude-mcp.json'), '{}');
+  const setup = fileURLToPath(new URL('../setup.mjs', import.meta.url));
+  const env = {HOME:home, PATH:home+':'+process.env.PATH, MOLI_BINARY:join(home,'moli')};
+  const result = spawnSync(process.execPath,[setup,'install'],{env,encoding:'utf8'});
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /modified Claude registration.*claude-mcp.json/);
+  assert.deepEqual(readFileSync(config), before);
+});
+
+test('a fresh install under rate limiting requests a pinned release and rejects an invalid archive', t => {
+  const {home, run, config} = fixture(t);
+  writeFileSync(join(home, 'curl'), `#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    https://api.github.com/*) exit 22 ;;
+    https://github.com/lexmount/moli/releases/download/v*/moli-*.tar.gz) echo "$1" > "$HOME/request" ;;
+    -o) printf damaged > "$2"; exit 0 ;;
+  esac
+  shift
+done
+`);
+  const result = run('install');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /checksum mismatch/);
+  assert.match(readFileSync(join(home,'request'),'utf8'), /download\/v\d+\.\d+\.\d+\//);
+  assert.ok(!existsSync(config));
+});
+
+test('32-bit ARM Linux selects the published hard-float archive when GitHub limits requests', t => {
+  const { home } = fixture(t);
+  const preload = join(home, 'arm.cjs');
+  writeFileSync(preload, `
+    Object.defineProperty(process, 'platform', {value:'linux'});
+    Object.defineProperty(process, 'arch', {value:'arm'});
+  `);
+  writeFileSync(join(home, 'curl'), `#!/bin/sh
+echo "$@" >> "$HOME/requests"
+exit 22
+`);
+  const setup = fileURLToPath(new URL('../setup.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, ['--require',preload,setup,'install','--client','mcp'],
+    {env:{HOME:home, PATH:home+':'+process.env.PATH}, encoding:'utf8'});
+  assert.notEqual(result.status, 0);
+  assert.match(readFileSync(join(home,'requests'),'utf8'), /\/moli-armv7-unknown-linux-gnueabihf\.tar\.gz -o /);
+});
+
+test('an update never downgrades an installed browser when release metadata is stale or missing', t => {
+  const {home,run} = fixture(t);
+  release(home,'2.10.0');
+  assert.equal(run('install').status,0);
+  const binary = join(home,'.moli-web/bin/moli');
+  const original = readFileSync(binary);
+  release(home,'2.9.9');
+  const result = run('install');
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(readFileSync(join(home,'downloads'),'utf8'),'download\n');
+  assert.deepEqual(readFileSync(binary),original);
+  writeFileSync(binary,original.toString().replace('echo "moli 2.10.0"', 'exit 1'));
+  writeFileSync(join(home,'curl'),'#!/bin/sh\nexit 22\n');
+  const retry = run('install');
+  assert.equal(retry.status,0,retry.stderr);
+});
+
+test('repeat install repairs a corrupt browser but never publishes an unreadable update', t => {
+  const { home, run } = fixture(t);
+  assert.equal(run('install').status, 0);
+  const binary = join(home, '.moli-web/bin/moli');
+  const original = readFileSync(binary);
+  writeFileSync(binary, '#!/bin/sh\nexit 1\n');
+  const repair = run('install');
+  assert.equal(repair.status, 0, repair.stderr);
+  assert.deepEqual(readFileSync(binary), original);
+  release(home, '2.4.6', 0);
+  const rejected = run('install');
+  assert.ifError(rejected.error);
+  assert.equal(rejected.signal, null);
+  assert.equal(rejected.status, 1, rejected.stderr);
+  assert.match(readFileSync(join(home, 'rejected-read'), 'utf8'), /^fetch .*https:\/\/example\.com\//);
+  assert.deepEqual(readFileSync(binary), original);
 });

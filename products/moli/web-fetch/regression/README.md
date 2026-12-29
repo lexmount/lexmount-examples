@@ -4,6 +4,17 @@ Run from this directory on macOS or Linux with Python 3.11+, Node.js 18+, curl a
 
 在 macOS 或 Linux 上准备 Python 3.11+、Node.js 18+、curl 和网络连接，在本目录按需执行。日常测试和 CI 都不会运行这套流程。
 
+## Run the published prompts · 用正式提示词从零安装
+
+```sh
+python3 prompts.py codex --lang en
+python3 prompts.py claude --lang zh
+```
+
+Use a disposable login with permission to run local commands. Codex needs file login. Claude Code needs an API key in the environment or its model settings. Each run uses model credits and a temporary home. The agent receives the README prompts and downloads the public release itself. The test checks a new URL after installation and update, then checks the original settings and native reader after removal. A temporary home isolates configuration but does not sandbox a process.
+
+请使用可执行本机命令的测试账号。Codex 需要文件登录，Claude Code 需要通过环境变量或模型设置提供 API Key。每次运行会消耗模型额度。两个客户端各用独立的临时用户目录，按 README 提示词自行下载线上发行版。安装和更新后分别用新网址验证回执，卸载后核对原配置和原生读页。临时目录只隔离配置，不限制进程访问权限。
+
 ## Standalone · 无需模型账号
 
 ```sh
