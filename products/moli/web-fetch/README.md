@@ -6,15 +6,30 @@ Can you see a review on a product page that your agent can’t find? Let Moli We
 
 On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%** passing with **23.9% fewer tokens** per question. Claude Code went from **48.6% to 73.9%** with **13.3% fewer tokens**. Mean time rose by 3.63 s and 3.06 s per question, respectively.
 
-**When to use it**　Give Codex one tool for keyword search, opening URLs and finding passages. In Claude Code, replace the WebFetch backend and keep WebSearch unchanged.
+**One prompt for any agent that can run local commands.** Use the copy button at the top right of each block. Codex and Claude Code can replace their built-in readers. In WorkBuddy, Antigravity and other MCP clients, you may need to enable or select Moli.
 
-**Install or update** — Paste this into your agent.
+**Install or update**
 
-> Install Moli Web Fetch for my user across projects or update it in place. Keep my existing clients. In Codex disable native web and use Moli for page reads. Use my Codex file login for keyword search on a new install. Keep any existing search choice, including off. Follow https://github.com/lexmount/lexmount-examples/tree/main/products/moli/web-fetch to install dependencies. Download the latest installer and run it without arguments. After restart, run node ~/.moli-web/setup.mjs verify to check routing and the read receipt.
+```text
+Install Moli Web Fetch for my user across projects, or update it in place.
+Install Node.js 18+ and curl if missing. Download the latest installer from
+https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh
+Run sh moli-web-fetch.sh and keep my clients and search settings.
+Check this agent’s connection. Use ~/.moli-web/mcp.json for manual setup.
+After restart, read a page with Moli
+and verify the receipt. Tell me which clients passed and which still
+need a restart or manual setup.
+```
 
-**Restore**
+**Restore previous settings**
 
-> Uninstall Moli Web Fetch with node ~/.moli-web/setup.mjs uninstall, restore my previous web reader, remove connectors manually added for this setup, keep unrelated changes and tell me which clients to restart.
+```text
+Uninstall Moli Web Fetch for my user by running
+node ~/.moli-web/setup.mjs uninstall
+Remove only connectors added by this installation. Keep unrelated edits.
+Check that my previous web reader settings are back and tell me
+which clients to restart.
+```
 
 [Codex diagram](moli-web-fetch-codex.webp) · [Claude Code diagram](moli-web-fetch-claude.webp) · [Watch the 54-second demo](demo.mp4) · [Eight worked examples](#eight-worked-examples) · [Standalone installer](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh)
 
