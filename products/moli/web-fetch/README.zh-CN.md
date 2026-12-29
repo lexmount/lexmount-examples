@@ -10,7 +10,7 @@
 
 **安装或更新**　把这句话交给你的 Agent。
 
-> 请为当前用户全局安装 Moli Web Fetch，已安装就原地更新，保留已接入的客户端。在 Codex 中关闭原生网页工具，由 Moli 读取网页。默认通过 DuckDuckGo 搜索，保留已选的搜索来源或禁搜设置。请参照 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 补齐依赖，重新下载最新版安装脚本并无参数运行，重启后运行 node ~/.moli-web/setup.mjs verify 检查配置和读页回执。
+> 请为当前用户全局安装 Moli Web Fetch，已安装就原地更新，保留已接入的客户端。在 Codex 中关闭原生网页工具，由 Moli 读取网页。新装默认用 Codex 本机登录搜索，保留已有搜索来源或禁搜设置。请参照 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 补齐依赖，重新下载最新版安装脚本并无参数运行，重启后运行 node ~/.moli-web/setup.mjs verify 检查配置和读页回执。
 
 **恢复**
 
@@ -22,7 +22,7 @@
 
 ### Codex
 
-安装器将 `web_search` 设为 `"disabled"`，在 Codex 中注册一个必需的 MCP 工具 `moli.web`。给了网址就用 `open` 打开，用 `find` 查找原文。需要找网址时，默认由 `search` 通过 Moli 查询 DuckDuckGo。三个动作都在当前会话中调用。图下方的子代理数据来自 811 道指定网址的题目，搜索调用为零。
+安装器将 `web_search` 设为 `"disabled"`，在 Codex 中注册一个必需的 MCP 工具 `moli.web`。给了网址就用 `open` 打开，用 `find` 查找原文。需要找网址时，默认由 `search` 用你的 Codex 登录向 OpenAI 查询关键词。三个动作都在当前会话中调用。图下方的子代理数据来自 811 道指定网址的题目，搜索调用为零。
 
 ![Codex 子代理用 Moli Web Fetch 打开和查找，811 题通过率从 44.5% 升至 73.7%，平均每题少用 23.9% 的 token](moli-web-fetch-codex.webp)
 
@@ -42,25 +42,32 @@ macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型�
 | 只装一个客户端 | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
 | 仅当前项目 | 在目标目录用安装器绝对路径加 `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
-再次运行最新版脚本即可更新 Moli Web Fetch。全局更新不带参数，项目更新在原项目目录加 `install --scope project`。更新时不设置 `MOLI_SEARCH_PROVIDER`，也不传 `--client`。保留浏览器、客户端选择和卸载备份。旧版 Codex 的 `native` 模式会迁移到 Moli。之前明确选过 OpenAI 或关闭了搜索，更新时沿用原选择。重启客户端后再验证。
+再次运行最新版脚本即可更新 Moli Web Fetch。全局更新不带参数，项目更新在原项目目录加 `install --scope project`。更新时不设置 `MOLI_SEARCH_PROVIDER`，也不传 `--client`。保留浏览器、客户端选择和卸载备份。更新保留已有选择，包括 Moli 和禁搜。旧版 `native` 模式迁移到 Codex 登录搜索，禁搜设置优先。重启客户端后再验证。
 
-项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。如果 Codex 读不到项目配置，启动器只启用 `open` 和 `find`。要在该项目中开启搜索，请运行 `MOLI_SEARCH_PROVIDER=moli sh moli-web-fetch.sh install --scope project`。
+项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。如果 Codex 读不到项目配置，启动器只启用 `open` 和 `find`。要在该项目中开启搜索，请运行 `MOLI_SEARCH_PROVIDER=codex sh moli-web-fetch.sh install --scope project`。
 
-## Codex 搜索设置
+## Codex 搜索
 
-**默认由 Moli 搜索。** 只有 `search` 会把关键词发给 DuckDuckGo。无需额外账号或 API 密钥，也不会为搜索再启动一个模型。搜索结果会占用当前会话的上下文。遇到验证码时工具会报错，不会切回 Codex 原生工具。你仍可直接提供网址。
+| `MOLI_SEARCH_PROVIDER` | 关键词发往哪里 | 需要什么 |
+| --- | --- | --- |
+| `codex`（新装默认） | OpenAI 的 Codex 搜索接口 | Codex 的 ChatGPT 文件登录 |
+| `moli` | DuckDuckGo | 无需账号 |
+| `openai` | OpenAI API 或指定的 HTTPS 中转站 | 有搜索权限的项目密钥 |
+| `off` | 不发送关键词 | 仅保留打开和页内查找 |
 
-**用 Codex 已登录的 ChatGPT 账号搜索（Beta）**　下载最新版安装脚本，运行 `MOLI_SEARCH_PROVIDER=codex sh moli-web-fetch.sh`，重启 Codex。切回默认搜索时把 `codex` 改为 `moli`。项目安装请在原目录追加 `install --scope project`。更新时不传变量，保留原选择。
+下载最新版脚本，在下载目录运行 `MOLI_SEARCH_PROVIDER=codex sh moli-web-fetch.sh`，然后重启 Codex。把 `codex` 换成表中其他值即可切换。项目安装在原项目目录运行，追加 `install --scope project`。原来已禁搜的配置默认保持关闭。旧版已选 Moli 的用户需显式切换一次。
 
-macOS 和 Ubuntu 共用同一份 Node.js 代码，只有 Moli 浏览器需要匹配系统和架构。每次搜索时，本机 MCP 服务从 [Codex 登录文件](https://developers.openai.com/codex/auth/)（默认 `~/.codex/auth.json`，可由 `CODEX_HOME` 指定目录）读取访问令牌和账号 ID，把关键词发给 OpenAI 的 Codex 搜索接口。无需另配 API 密钥或再发起一轮模型对话，仍受账号额度限制。接口处于试验阶段，暂不支持只保存在系统钥匙串里的登录。登录过期时请在 Codex 重新登录。搜索失败不会切换服务，`open` 和 `find` 仍由 Moli 执行。
+仅在 `codex` 模式搜索时，本机 MCP 读取 [Codex 登录文件](https://developers.openai.com/codex/auth/)（默认 `~/.codex/auth.json`）中的访问令牌和账号 ID，只发给官方 Codex 搜索接口。接口仍处于 alpha 阶段，使用账号额度。它接收关键词，不带会话历史，不另启模型，也不复刻原生缓存策略。仅用钥匙串登录时请选择其他模式。登录过期请在 Codex 重新登录。搜索失败不自动换服务，`open` 和 `find` 仍由 Moli 处理。
 
-**可选的 OpenAI 搜索**　运行 `MOLI_SEARCH_PROVIDER=openai sh moli-web-fetch.sh install --client codex`。通过密钥管理器把 OpenAI 项目密钥设为启动 Codex 时的环境变量 `MOLI_OPENAI_API_KEY`，然后重启。请勿把密钥写进提示词或配置文件。
+### OpenAI API 与中转站
 
-只有 `search` 会访问 [OpenAI 的独立搜索接口](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/codex-api/src/endpoint/search.rs)。项目需要有访问权限，可能单独计费。接口仍处于 alpha 阶段，调用失败会直接报错。`open` 和 `find` 仍由 Moli 在本机执行。切回默认搜索时将命令中的 `openai` 改成 `moli`。
+选择 `openai` 后，在启动 Codex 的环境里设置 `OPENAI_API_KEY`，可选 `OPENAI_BASE_URL`（默认 `https://api.openai.com/v1`）。也支持小写的 `openai_api_key` 和 `openai_base_url`，请勿混用大小写。若只想给 Moli 配置，改用 `MOLI_OPENAI_API_KEY` 和可选的 `MOLI_OPENAI_BASE_URL`。专用设置优先，两组不混用。请用密钥管理器注入密钥。
 
-**只读指定网址**　如果只需要 `open` 和 `find`，可运行 `MOLI_SEARCH_PROVIDER=off sh moli-web-fetch.sh install --client codex`。将 `off` 改为 `moli` 可重新开启关键词搜索。三种模式都会关闭原生网页工具。要恢复原来的官方搜索和读页，请卸载。
+例如地址为 `https://relay.example/v1` 时，中转站会收到密钥与关键词，必须支持 `POST /v1/alpha/search` 并返回 `output` 文本。只支持聊天接口的服务无法搜索。切换后运行 `node ~/.moli-web/setup.mjs logs` 核对搜索来源。
 
-在实际项目里运行 `node ~/.moli-web/setup.mjs verify codex`。若项目设置重新开启了原生网页工具，验证会失败。运行 `node ~/.moli-web/setup.mjs logs` 可分别查看 `Moli Web Search`、`OpenAI Web Search` 和 `Moli Web Fetch` 的调用记录。
+## Claude Code 搜索
+
+继续使用内置 `WebSearch`，无需设置上述变量。只有 `WebFetch` 的网页读取交给 Moli。
 
 ## 接入其他 Agent
 

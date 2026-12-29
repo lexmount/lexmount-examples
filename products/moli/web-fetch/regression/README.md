@@ -48,3 +48,18 @@ python3 host.py antigravity --natural
 Run `node ~/.moli-web/setup.mjs uninstall` in the test account. Restart the client and confirm the connector is gone and its original reader works again.
 
 最后在测试账号卸载并重启客户端，确认连接器已移除，原有网页工具恢复可用。
+
+## Version upgrades · 跨版本升级
+
+Run manually when Codex, Moli or Lexmount Examples changes. Use verified local executables for your platform and a previous standalone installer. Keep both Moli distributions intact. Run from this directory with Python 3.11+.
+
+Codex、Moli 或 Lexmount Examples 换版时，在本目录手动运行。准备已核验的上一版安装脚本和两套对应系统的可执行文件，保留 Moli 的完整目录。使用 Python 3.11 或更新版本。
+
+```sh
+python3 versions.py --previous /old/moli-web-fetch.sh \
+  --codex /old/codex /new/codex --moli /old/moli /new/moli
+```
+
+In a temporary home the script upgrades Codex, then Moli at the same path, then the installer from this checkout. It reads the Kubernetes ConfigMap limit through the MCP registered in Codex after each change. It checks the previous search choice, reinstalls with current defaults, updates again and verifies both removals. No login or model call is needed.
+
+脚本使用临时用户目录，依次原位升级 Codex 和 Moli，再用当前仓库的安装器更新。每次变化后都通过 Codex 注册的 MCP 读取 Kubernetes 文档中的 ConfigMap 容量限制。脚本检查原有搜索选择是否保留，卸载后按新默认值重装、再次更新，并检查两次卸载是否还原原配置。无需账号，不调用模型。

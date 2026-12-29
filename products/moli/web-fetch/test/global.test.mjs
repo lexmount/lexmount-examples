@@ -569,7 +569,7 @@ test('a default install replaces the whole Codex tool and removal restores the e
     assert.match(current, /^web_search = "disabled"$/m);
     assert.equal(current.match(/^web_search *=/gm).length, 1);
     assert.doesNotMatch(current, /MOLI_OPENAI_API_KEY/);
-    const mode = policy.startsWith('web_search = "disabled"') ? 'off' : 'moli';
+    const mode = policy.startsWith('web_search = "disabled"') ? 'off' : 'codex';
     assert.ok(current.includes('MOLI_SEARCH_PROVIDER = "' + mode + '"'));
     assert.equal(run('uninstall').status, 0);
     assert.equal(readFileSync(config, 'utf8'), old);
@@ -755,7 +755,7 @@ test('fresh MCP profiles may start empty, and later host edits must survive remo
 
 test('Codex reports the installed search mode on install and status', (t) => {
   for (const [mode, message] of [
-    [undefined, /DuckDuckGo/],
+    [undefined, /Codex login search/],
     ['off', /search disabled/i],
     ['moli', /DuckDuckGo/],
     ['openai', /OpenAI Web Search/],
@@ -820,9 +820,9 @@ for (const provider of ['native', 'openai']) {
       assert.equal(r.status,0,r.stderr);
       const active=readFileSync(config,'utf8');
       assert.match(active,/^web_search = "disabled"$/m);
-      const expected = provider === 'native' ? 'moli' : 'openai';
+      const expected = provider === 'native' ? 'codex' : 'openai';
       assert.ok(active.includes('MOLI_SEARCH_PROVIDER = "' + expected + '"'));
-      assert.equal(active.includes('["MOLI_OPENAI_API_KEY"]'), provider === 'openai');
+      assert.equal(active.includes('"MOLI_OPENAI_API_KEY"'), provider === 'openai');
       assert.doesNotMatch(active,/web_search = "live"/);
     }
     assert.equal(run('uninstall').status,0);
@@ -832,12 +832,12 @@ for (const provider of ['native', 'openai']) {
 
 test('project search follows the policy Codex applied for that directory', t => {
   for (const [user, effective, expected] of [
-    ['disabled', 'live', 'moli'],
-    ['disabled', 'cached', 'moli'],
-    ['disabled', 'indexed', 'moli'],
+    ['disabled', 'live', 'codex'],
+    ['disabled', 'cached', 'codex'],
+    ['disabled', 'indexed', 'codex'],
     ['live', 'disabled', 'off'],
     ['live', undefined, 'off'],
-    ['', null, 'moli'],
+    ['', null, 'codex'],
   ]) {
     const {home,config} = fixture(t);
     const cwd = join(home, 'workspace');
@@ -906,7 +906,9 @@ test('Codex can opt into OpenAI and switch back without persisting the secret', 
       assert.match(text,/web_search\s*=\s*"disabled"/);
       assert.ok(text.includes('MOLI_SEARCH_PROVIDER='+JSON.stringify(active)) ||
         text.includes('MOLI_SEARCH_PROVIDER = '+JSON.stringify(active)));
-      assert.equal(text.includes('["MOLI_OPENAI_API_KEY"]'),active==='openai');
+      assert.equal(text.includes('"MOLI_OPENAI_API_KEY"'),active==='openai');
+      for(const v of ['OPENAI_BASE_URL','OPENAI_API_KEY','openai_base_url','openai_api_key'])
+        assert.equal(text.includes(JSON.stringify(v)),active==='openai');
       assert.equal(text.includes('MOLI_CODEX_HOME'),active==='codex');
       assert.doesNotMatch(readFileSync(join(dir,'mcp.json'),'utf8'),/MOLI_CODEX_HOME|"codex"/);
       for (const path of [settings,join(dir,'mcp.json'),join(dir,'install.json')])

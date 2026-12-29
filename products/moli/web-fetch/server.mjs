@@ -15,7 +15,7 @@ const openai = process.env.MOLI_SEARCH_PROVIDER === 'openai';
 const login = process.env.MOLI_SEARCH_PROVIDER === 'codex';
 const externalSearch = login || openai || process.env.MOLI_SEARCH_PROVIDER === 'moli';
 function searchInfo() {
-  if (login) return { label: 'Codex login search (beta)', hint: ' Search with the local Codex account only when needed.' };
+  if (login) return { label: 'Codex login search', hint: ' Search with the local Codex account only when needed.' };
   if (openai) return { label: 'OpenAI Web Search', hint: ' Search OpenAI by keyword only when needed.' };
   if (externalSearch) return { label: 'Moli Web Search', hint: ' Search DuckDuckGo by keyword only when needed.' };
   return { label: 'Web Search', hint: ' Keyword search is disabled.' };
@@ -28,8 +28,8 @@ function run(command, args, timeoutMs) {
   return new Promise((resolve) => {
     const env = { ...process.env };
     delete env.MOLI_CODEX_HOME;
-    delete env.MOLI_OPENAI_API_KEY;
-    delete env.OPENAI_API_KEY;
+    for (const name of Object.keys(env))
+      if (/^(MOLI_)?OPENAI_(API_KEY|BASE_URL)$/i.test(name)) delete env[name];
     const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const out = [], err = [];
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
@@ -155,11 +155,31 @@ function loginHeaders() {
   }
 }
 
+function projectSearch() {
+  // Never send a dedicated key to an unrelated ambient proxy, or vice versa.
+  const env = process.env;
+  const dedicated = env.MOLI_OPENAI_API_KEY || env.MOLI_OPENAI_BASE_URL;
+  const upper = env.OPENAI_API_KEY || env.OPENAI_BASE_URL;
+  const lower = env.openai_api_key || env.openai_base_url;
+  if (!dedicated && upper && lower) throw Error('Choose one casing for the OpenAI key and base URL.');
+  const key = (dedicated ? env.MOLI_OPENAI_API_KEY : env.OPENAI_API_KEY || env.openai_api_key)?.trim();
+  if (!key) throw Error('Set OPENAI_API_KEY or MOLI_OPENAI_API_KEY before starting Codex.');
+  const base = dedicated ? env.MOLI_OPENAI_BASE_URL : env.OPENAI_BASE_URL || env.openai_base_url;
+  let url;
+  try {
+    url = new URL(base ?? 'https://api.openai.com/v1');
+    if (url.protocol !== 'https:' || url.username || url.password || /[?#]/.test(url.href)) throw Error();
+  } catch {
+    throw Error('Use an HTTPS OpenAI base URL without credentials, query or fragment.');
+  }
+  url.pathname = url.pathname.replace(/\/+$/, '') + '/alpha/search';
+  return { endpoint: url.href, auth: { Authorization: 'Bearer ' + key } };
+}
+
 async function searchOpenAI(query) {
-  const key = process.env.MOLI_OPENAI_API_KEY?.trim();
-  if (!login && !key) throw Error('Set MOLI_OPENAI_API_KEY in the environment that starts Codex and restart it.');
-  const auth = login ? loginHeaders() : { Authorization: 'Bearer ' + key };
-  const endpoint = login ? 'https://chatgpt.com/backend-api/codex/alpha/search' : 'https://api.openai.com/v1/alpha/search';
+  const { endpoint, auth } = login
+    ? { endpoint: 'https://chatgpt.com/backend-api/codex/alpha/search', auth: loginHeaders() }
+    : projectSearch();
   let response;
   try {
     response = await fetch(endpoint, {

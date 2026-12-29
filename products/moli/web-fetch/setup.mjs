@@ -291,18 +291,21 @@ function searchAssignment(text) {
 }
 async function codexProvider() {
   if (requested) return requested;
-  if (['off', 'openai', 'codex'].includes(previous.codexSearch)) return previous.codexSearch;
+  if (['off', 'openai', 'codex', 'moli'].includes(previous.codexSearch)) return previous.codexSearch;
   // Let Codex decide which project layers are trusted, including parent directories.
   if (project) {
     const cli = has('codex');
     const effective = cli && await codexConfig(cli).catch(() => null);
     // Codex returns null for the default. A missing response may hide a parent restriction.
-    return [null, 'live', 'cached', 'indexed'].includes(effective?.web_search) ? 'moli' : 'off';
+    return [null, 'live', 'cached', 'indexed'].includes(effective?.web_search) ? 'codex' : 'off';
   }
-  return searchAssignment(originalConfig())?.mode === 'disabled' ? 'off' : 'moli';
+  return searchAssignment(originalConfig())?.mode === 'disabled' ? 'off' : 'codex';
 }
 function codexOn(moli, provider) {
-  const envVars = provider === 'openai' ? ['MOLI_OPENAI_API_KEY'] : [];
+  const envVars = provider === 'openai' ? [
+    'MOLI_OPENAI_API_KEY', 'MOLI_OPENAI_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL',
+    'openai_api_key', 'openai_base_url',
+  ] : [];
   const login = provider === 'codex' ? dirname(config) : null;
   if (project) {
     const options = {
@@ -507,8 +510,8 @@ const receipts = (f) =>
     });
 const searchMessage = {
   off: 'Search disabled. Moli Web Fetch provides open and find only.',
-  codex: 'Codex login search (beta). Moli handles open and find. Native web disabled.',
-  openai: 'OpenAI Web Search (MOLI_OPENAI_API_KEY). Moli handles open and find. Native web disabled.',
+  codex: 'Codex login search (private ChatGPT auth.json required). Moli handles open and find. Native web disabled.',
+  openai: 'OpenAI Web Search (OPENAI_API_KEY or MOLI_OPENAI_API_KEY). Moli handles open and find. Native web disabled.',
   moli: 'Moli search via DuckDuckGo. Native web disabled.',
 };
 function show(history) {
@@ -941,7 +944,7 @@ else if (refresh) {
   if (previous.codex) originalConfig();
   if (previous.editor) editorText();
   const migrate = (project ? existsSync(launcher) : previous.codex) &&
-    (previous.codexSearch === 'native' || (requested && requested !== previous.codexSearch));
+    (['native', 'openai'].includes(previous.codexSearch) || (requested && requested !== previous.codexSearch));
   const provider = migrate ? await codexProvider() : previous.codexSearch;
   if (migrate) {
     if (!spec.env?.MOLI_BINARY || (project && !lstatSync(launcher).isFile()))

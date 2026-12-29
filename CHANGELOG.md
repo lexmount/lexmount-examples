@@ -2,6 +2,13 @@
 
 [Release guide · 发布指南](RELEASING.md)
 
+## 0.7.0 — 2026-12-29
+
+### [Moli Web Fetch](products/moli/web-fetch/)
+
+- New Codex installs use the local ChatGPT login for keyword searches unless search is disabled. Existing provider choices carry over. API key users can choose an HTTPS search proxy. A manual upgrade check covers Codex, Moli and Examples.
+- 新装默认使用 Codex 的本机 ChatGPT 登录搜索，保留禁搜设置和已有选择。项目密钥模式支持 HTTPS 中转站。新增 Codex、Moli 和 Examples 跨版本手动回归。
+
 ## 0.6.0 — 2026-12-28
 
 ### [Moli Web Fetch](products/moli/web-fetch/)
