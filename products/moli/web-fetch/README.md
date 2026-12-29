@@ -11,15 +11,15 @@ On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%
 **Install or update**
 
 ```text
-Install Moli Web Fetch for my user across projects, or update it in place.
-Install Node.js 18+ and curl if missing. Download the latest installer from
-https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh
-Run sh moli-web-fetch.sh and keep my clients and search settings.
-Check this agent’s connection. Use ~/.moli-web/mcp.json for manual setup.
-After restart, run node ~/.moli-web/setup.mjs verify.
-In a new session, ask to read a URL without naming a tool.
-Check the matching receipt with node ~/.moli-web/setup.mjs logs.
-Report any client that still needs a restart or manual setup.
+Install or update Moli Web Fetch for my user. On update, keep the existing Moli search provider.
+If this client has a CLI, put it on PATH. Install Node.js 18+ and curl if needed.
+In a temporary directory run these commands exactly, with no extra flags.
+curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
+sh moli-web-fetch.sh
+If settings are read-only, request permission and retry. Do not settle
+for generating a config file. Check that this client is connected.
+After restart run node ~/.moli-web/setup.mjs verify. In a fresh session,
+ask to read a URL without naming a tool. Check the receipt before reporting.
 ```
 
 **Restore previous settings**

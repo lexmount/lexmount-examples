@@ -11,15 +11,14 @@
 **安装或更新**
 
 ```text
-请为当前用户全局安装 Moli Web Fetch，已安装就原地更新。
-补齐 Node.js 18+ 和 curl，下载最新版安装脚本：
-https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh
-运行 sh moli-web-fetch.sh，保留已有客户端和搜索设置。
-检查当前 Agent 是否已接入，需要手动配置时参考 ~/.moli-web/mcp.json。
-重启后运行 node ~/.moli-web/setup.mjs verify。
-在新会话里给一个网址，请它读网页，不指定工具。
-运行 node ~/.moli-web/setup.mjs logs，核对这次读页的回执。
-告诉我哪些客户端已验证，哪些还需要重启或手动启用。
+请为当前用户全局安装或原地更新 Moli Web Fetch，更新时保留 Moli 已配置的搜索来源。
+如有客户端命令，确保它在 PATH 中。补齐 Node.js 18+ 和 curl。
+在临时目录下载最新版安装脚本并原样执行，勿追加参数。
+curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
+sh moli-web-fetch.sh
+如果无法写入用户配置，请申请权限后重试，不要改成仅生成配置。
+检查当前客户端是否已接入。重启后运行 node ~/.moli-web/setup.mjs verify。
+在新会话中只给网址，请它读页，不点名工具。核对本次回执后再报告结果。
 ```
 
 **恢复原设置**
