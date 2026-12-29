@@ -12,14 +12,15 @@ On 811 questions with a supplied URL, Codex subagents went from **44.5% to 73.7%
 
 ```text
 Install or update Moli Web Fetch for my user. On update, keep the existing Moli search provider.
-Use the existing client. Install Node.js 18+ and curl if needed.
-In a temporary directory run these commands exactly, with no extra flags.
+Ensure Node.js 18+ and curl are available. Unset MOLI_BINARY for this run only.
+Let the installer download its own Moli. Leave other copies alone.
+In an empty temporary directory run
 curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
 sh moli-web-fetch.sh
-If settings are read-only, request permission and retry. Do not settle
-for generating a config file. Check that this client is connected.
-After restart run node ~/.moli-web/setup.mjs verify. In a fresh session,
-ask to read a URL without naming a tool. Check the receipt before reporting.
+Request permission if blocked. After installation run
+node ~/.moli-web/setup.mjs verify
+This starts fresh sessions and checks read receipts. Report each client's
+result and which clients to restart, then stop.
 ```
 
 **Restore previous settings**
@@ -50,7 +51,7 @@ The launcher passes `CLAUDE_CODE_WEBFETCH_MCP_TOOL='{"server":"moli","tool":"web
 
 ## Choose where it runs
 
-On macOS or Linux you can read a page without an agent account. The standalone script needs Node.js 18+ and curl. It reuses Moli on your PATH or downloads the [official release](https://github.com/lexmount/moli/releases) into the installation directory. Set `MOLI_BINARY` for an existing executable.
+On macOS or Linux you can read a page without an agent account. The standalone script needs Node.js 18+ and curl. The installer downloads a private [Moli release](https://github.com/lexmount/moli/releases) to `~/.moli-web/bin/moli` or the project's `.moli-web/bin/moli`. Other copies stay untouched. To manage your own version, set `MOLI_BINARY` to its absolute path at first install.
 
 | Scope | From this directory | With the standalone file |
 | --- | --- | --- |
@@ -58,7 +59,7 @@ On macOS or Linux you can read a page without an agent account. The standalone s
 | Only Codex or only Claude Code | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
 | One project | Run the installer by absolute path from the project with `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
-To update Moli Web Fetch, download the latest script again. Run it without arguments for a user install or with `install --scope project` in the original project. Leave `MOLI_SEARCH_PROVIDER` unset and omit `--client`. The update keeps your browser, client selection and uninstall backups. Existing choices, including Moli and off, carry over. Legacy native mode moves to Codex login search unless search is disabled. Restart clients before verification.
+To update Moli Web Fetch, download the latest script again. Run it without arguments for a user install or with `install --scope project` in the original project. Leave `MOLI_SEARCH_PROVIDER` unset and omit `--client`. Updates check the private browser version and test a new release before replacing the old copy. Client choices and uninstall backups stay intact. Existing choices, including Moli and off, carry over. Legacy native mode moves to Codex login search unless search is disabled. Restart clients before verification.
 
 For one project, use `./.moli-web/mcp.json` or start `./.moli-web/codex` or `./.moli-web/claude` explicitly. Use `./.moli-web/setup.mjs` in place of `~/.moli-web/setup.mjs` below and in the restore prompt. User settings stay untouched. If Codex cannot read your project settings, the launcher keeps only `open` and `find`. To enable search in that project, run `MOLI_SEARCH_PROVIDER=codex sh moli-web-fetch.sh install --scope project`.
 

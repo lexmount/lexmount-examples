@@ -8,7 +8,6 @@ import {
   readdirSync,
   lstatSync,
   rmdirSync,
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -21,7 +20,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -523,7 +522,11 @@ const searchMessage = {
   moli: 'Moli search via DuckDuckGo. Native web disabled.',
 };
 function show(history) {
-  if (existsSync(portable)) console.log('Moli Web Fetch — MCP configuration:', portable);
+  if (existsSync(portable)) {
+    console.log('Moli Web Fetch — MCP configuration:', portable);
+    const binary = JSON.parse(read(portable)).mcpServers?.moli?.env?.MOLI_BINARY;
+    if (binary) console.log(binary === managed ? 'Private Moli:' : 'External Moli:', binary);
+  }
   for (const h of hosts)
     console.log(
       h.file,
@@ -677,6 +680,8 @@ async function verify(client) {
   console.log(client, 'Moli Web Fetch OK', receipt.at, receipt.ms + ' ms', id);
 }
 function uninstall() {
+  if (previous.downloaded && existsSync(dirname(managed)) && !lstatSync(dirname(managed)).isDirectory())
+    throw Error('Restore the private bin directory before uninstalling.');
   const installedClaude = !project && (previous.shim || previous.editor || existsSync(wrapper) || existsSync(mcp));
   const editorActive = installedClaude && [editorWrapper, wrapper].some((f) => read(editor).includes(q(f)));
   const clean = editorActive ? cleanEditor(read(editor)) : '';
@@ -785,6 +790,53 @@ async function install(client) {
     if (staging) rmSync(staging, { force: true, recursive: true });
   }
 }
+function currentBrowser(path) {
+  try {
+    const version = execFileSync(path, ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
+    if (!/^moli \d+\.\d+\.\d+$/.test(version)) return false;
+    const tag = execFileSync('curl', ['-fsSI', '--max-time', '15', '-o', '/dev/null', '-w',
+      '%{redirect_url}', 'https://github.com/lexmount/moli/releases/latest'], { encoding: 'utf8' });
+    return tag === 'https://github.com/lexmount/moli/releases/tag/v' + version.slice(5);
+  } catch {
+    return false;
+  }
+}
+// Test a new browser before changing any registrations. Publish it last, on the same filesystem.
+async function installBrowser(binary, files, change) {
+  const target = outputPath(managed);
+  let stage;
+  try {
+    if (binary === managed) {
+      if (existsSync(dirname(target)) && !lstatSync(dirname(target)).isDirectory())
+        throw Error('Expected a private bin directory.');
+      if (existsSync(target) && (!previous.downloaded || !lstatSync(target).isFile()))
+        throw Error('Refusing to replace an unmanaged file at ' + target);
+    }
+    if (binary === managed && !(existsSync(target) && currentBrowser(target))) {
+      mkdirSync(dirname(target), { recursive: true });
+      stage = mkdtempSync(join(dirname(target), '.download-'));
+      const script = execFileSync('curl', [
+        '--proto', '=https', '--tlsv1.2', '-fsSL', '--retry', '2',
+        'https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh',
+      ]);
+      execFileSync('/bin/sh', [], {
+        input: script,
+        env: { ...process.env, MOLI_INSTALL_DIR: stage },
+      });
+      process.env.MOLI_BINARY = join(stage, 'moli');
+      if (!lstatSync(process.env.MOLI_BINARY).isFile()) throw Error('Expected a Moli executable.');
+    } else process.env.MOLI_BINARY = binary;
+    const { readPage } = await import('./server.mjs');
+    await readPage('https://example.com/');
+    if (!staging) mkdirSync(DIR, { recursive: true });
+    applySettings(files, () => {
+      change();
+      if (stage) renameSync(process.env.MOLI_BINARY, target);
+    });
+  } finally {
+    if (stage) rmSync(stage, { force: true, recursive: true });
+  }
+}
 async function configure(client) {
   const cx = client === 'codex' || (client === 'both' && has('codex'));
   if (requested === 'codex' && !cx) throw Error('Codex login search requires the Codex client.');
@@ -802,42 +854,12 @@ async function configure(client) {
     throw Error('Existing launcher directory: ' + dirname(shim));
   const settings = !project && cc && existsSync(dirname(editor)) ? editorText() : null;
   const created = previous.created || (cc ? [...rcs, editor].filter((f) => !existsSync(f)) : undefined);
-  let moli =
-    process.env.MOLI_BINARY || has('moli') || [join(HOME, '.local/bin/moli'), managed].find(existsSync);
-  const stage = !moli && project ? mkdtempSync(join(tmpdir(), 'moli-install-')) : null;
-  try {
-    if (!moli) {
-      const script = execFileSync('curl', [
-        '--proto',
-        '=https',
-        '--tlsv1.2',
-        '-fsSL',
-        'https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh',
-      ]);
-      execFileSync('/bin/sh', [], {
-        input: script,
-        env: { ...process.env, MOLI_INSTALL_DIR: stage || dirname(managed) },
-      });
-      moli = stage ? join(stage, 'moli') : managed;
-      previous.downloaded = true;
-      if (!stage) save(manifest, q(previous));
-    }
-    process.env.MOLI_BINARY = moli.includes('/') ? resolve(moli) : has(moli);
-    if (!process.env.MOLI_BINARY) throw Error('MOLI_BINARY was not found on PATH.');
-    const { readPage } = await import('./server.mjs');
-    await readPage('https://example.com/');
-    if (!staging) mkdirSync(DIR, { recursive: true });
-    if (stage) {
-      mkdirSync(dirname(outputPath(managed)), { recursive: true });
-      copyFileSync(moli, outputPath(managed));
-      process.env.MOLI_BINARY = managed;
-    }
-  } finally {
-    if (stage) rmSync(stage, { force: true, recursive: true });
-  }
+  const override = process.env.MOLI_BINARY;
+  const binary = !override ? managed : override.includes('/') ? resolve(override) : has(override);
+  if (!binary) throw Error('MOLI_BINARY was not found on PATH.');
   const provider = cx ? await codexProvider() : previous.codexSearch;
   const reader = requested === 'codex' ? 'off' : requested || 'off';
-  const spec = entry(process.env.MOLI_BINARY, reader);
+  const spec = entry(binary, reader);
   const targets = new Set(hosts.map((h) => h.file));
   if (!project && client === 'both') {
     for (const file of [join(HOME, '.workbuddy/mcp.json'), join(HOME, '.gemini/config/mcp_config.json')])
@@ -850,7 +872,7 @@ async function configure(client) {
   if (cx) files.push(...(project ? [launcher] : [state, config]));
   if (cc) files.push(wrapper, mcp, ...(project ? [] : [shim, ...shellFiles()]));
   if (settings) files.push(editorWrapper, editor);
-  applySettings(files, () => {
+  await installBrowser(binary, files, () => {
     if (staging || HERE !== realpathSync(DIR))
       for (const f of ['server.mjs', 'setup.mjs']) save(join(DIR, f), read(join(HERE, f)));
     if (project && !existsSync(join(DIR, '.gitignore'))) save(join(DIR, '.gitignore'), '*\n');
@@ -859,6 +881,8 @@ async function configure(client) {
       manifest,
       q({
         ...previous,
+        downloaded: previous.downloaded || binary === managed,
+        external: binary !== managed,
         readerSearch: reader,
         codexSearch: provider,
         hosts: plans.map((p) => p.record),
@@ -868,8 +892,8 @@ async function configure(client) {
         editor: settings ? editor : previous.editor,
       }),
     );
-    if (cx) codexOn(process.env.MOLI_BINARY, provider);
-    if (cc) claudeOn(process.env.MOLI_BINARY, settings);
+    if (cx) codexOn(binary, provider);
+    if (cc) claudeOn(binary, settings);
   });
   return { cx, cc, settings, targets, provider };
 }
@@ -944,8 +968,12 @@ else if (refresh) {
     throw Error('Unrecognized Moli Web Fetch installation in ' + DIR);
   if (previous.codex) originalConfig();
   if (previous.editor) editorText();
+  // Before private installs, the default was whichever Moli the shell found.
+  const old = spec.env?.MOLI_BINARY;
+  const adopt = previous.external === undefined && !previous.downloaded && spec.command &&
+    !process.env.MOLI_BINARY && old && [has('moli'), join(HOME, '.local/bin/moli')].includes(old);
   const migrate = (project ? existsSync(launcher) : previous.codex) &&
-    (['native', 'openai'].includes(previous.codexSearch) || (requested && requested !== previous.codexSearch));
+    (adopt || ['native', 'openai'].includes(previous.codexSearch) || (requested && requested !== previous.codexSearch));
   const provider = migrate ? await codexProvider() : previous.codexSearch;
   if (migrate) {
     if (!spec.env?.MOLI_BINARY || (project && !lstatSync(launcher).isFile()))
@@ -959,25 +987,40 @@ else if (refresh) {
     runtime.push(...(project ? [launcher] : [state, config]));
   }
   const registration = { ...previous, codexSearch: provider };
-  let plans;
+  let plans, claudeSpec;
+  if (adopt) {
+    registration.downloaded = true;
+    registration.external = false;
+    if (existsSync(mcp)) {
+      claudeSpec = JSON.parse(read(mcp));
+      const env = claudeSpec.mcpServers.moli.env;
+      if (env.MOLI_BINARY !== old) throw Error('Check the modified Claude registration in ' + mcp);
+      env.MOLI_BINARY = managed;
+      runtime.push(mcp);
+    }
+  }
   if (requested === 'codex' && !(project ? existsSync(launcher) : previous.codex))
     throw Error('Codex login search requires the Codex client.');
-  if (requested && requested !== 'codex' && requested !== previous.readerSearch) {
+  if (adopt || (requested && requested !== 'codex' && requested !== previous.readerSearch)) {
     if (!isDeepStrictEqual(spec, entry(spec.env?.MOLI_BINARY, previous.readerSearch)))
       throw Error('Check the modified MCP registration in ' + portable);
-    spec.env.MOLI_SEARCH_PROVIDER = requested;
+    if (adopt) spec.env.MOLI_BINARY = managed;
+    if (requested && requested !== 'codex') spec.env.MOLI_SEARCH_PROVIDER = requested;
     plans = hosts.map(({ file }) => planHost(file, spec));
     runtime.push(portable, ...hosts.map(({ file }) => file));
-    registration.readerSearch = requested;
+    registration.readerSearch = spec.env.MOLI_SEARCH_PROVIDER;
     registration.hosts = plans.map(({ record }) => record);
   }
   if (migrate || plans) runtime.push(manifest);
-  applySettings(runtime, () => {
+  const update = () => {
+    if (claudeSpec) save(mcp, q(claudeSpec));
     if (migrate) codexOn(spec.env.MOLI_BINARY, provider);
     if (plans) saveReaders(spec, plans);
     if (migrate || plans) save(manifest, q(registration));
     for (const name of ['server.mjs', 'setup.mjs']) save(join(DIR, name), readFileSync(join(HERE, name), 'utf8'));
-  });
+  };
+  if (adopt || (previous.downloaded && old === managed)) await installBrowser(managed, runtime, update);
+  else applySettings(runtime, update);
   if (provider) console.log('Codex web:', searchMessage[provider]);
   console.log('Moli Web Fetch updated. Restart affected clients.', DIR);
 }

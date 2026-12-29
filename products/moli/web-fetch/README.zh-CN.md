@@ -12,13 +12,14 @@
 
 ```text
 请为当前用户全局安装或原地更新 Moli Web Fetch，更新时保留 Moli 已配置的搜索来源。
-使用已安装的客户端，按需补齐 Node.js 18+ 和 curl。
-在临时目录下载最新版安装脚本并原样执行，勿追加参数。
+按需补齐 Node.js 18+ 和 curl。仅在本次安装命令中取消 MOLI_BINARY，
+使用安装器自带的下载流程，不要安装或改动系统里的 moli。
+在空临时目录中依次运行
 curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
 sh moli-web-fetch.sh
-如果无法写入用户配置，请申请权限后重试，不要改成仅生成配置。
-检查当前客户端是否已接入。重启后运行 node ~/.moli-web/setup.mjs verify。
-在新会话中只给网址，请它读页，不点名工具。核对本次回执后再报告结果。
+遇到权限限制请申请授权后重试。安装成功后执行
+node ~/.moli-web/setup.mjs verify
+它会启动新会话并核对实际读页回执。报告各客户端的结果和重启要求后结束。
 ```
 
 **恢复原设置**
@@ -49,7 +50,7 @@ node ~/.moli-web/setup.mjs uninstall
 
 ## 选择安装范围
 
-macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型账号。安装器优先使用 PATH 中的 Moli，找不到就下载[官方发行版](https://github.com/lexmount/moli/releases)。也可将 `MOLI_BINARY` 设为可执行文件的绝对路径。
+macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型账号。默认从[官方发行版](https://github.com/lexmount/moli/releases)下载独立副本，保存在 `~/.moli-web/bin/moli`。项目模式装在项目的 `.moli-web/bin/moli`。其他程序的 Moli 不受影响。如需自行管理版本，可在首次安装时将 `MOLI_BINARY` 设为指定程序的绝对路径。
 
 | 范围 | 在本目录执行 | 用独立脚本 |
 | --- | --- | --- |
@@ -57,7 +58,7 @@ macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型�
 | 只装一个客户端 | `./install.sh install --client codex` | `sh ~/Downloads/moli-web-fetch.sh install --client claude` |
 | 仅当前项目 | 在目标目录用安装器绝对路径加 `install --scope project` | `sh ~/Downloads/moli-web-fetch.sh install --scope project` |
 
-再次运行最新版脚本即可更新 Moli Web Fetch。全局更新不带参数，项目更新在原项目目录加 `install --scope project`。更新时不设置 `MOLI_SEARCH_PROVIDER`，也不传 `--client`。保留浏览器、客户端选择和卸载备份。更新保留已有选择，包括 Moli 和禁搜。旧版 `native` 模式迁移到 Codex 登录搜索，禁搜设置优先。重启客户端后再验证。
+再次运行最新版脚本即可更新 Moli Web Fetch。全局更新不带参数，项目更新在原项目目录加 `install --scope project`。更新时不设置 `MOLI_SEARCH_PROVIDER`，也不传 `--client`。更新时检查独立副本的版本，新版本通过读页验证后才替换旧副本。保留客户端选择和卸载备份。更新保留已有选择，包括 Moli 和禁搜。旧版 `native` 模式迁移到 Codex 登录搜索，禁搜设置优先。重启客户端后再验证。
 
 项目模式可直接使用 `./.moli-web/mcp.json`。若使用两个示例客户端，请通过 `./.moli-web/claude` 或 `./.moli-web/codex` 启动。验证和恢复时也要把命令中的 `~/.moli-web/` 换成 `./.moli-web/`。如果 Codex 读不到项目配置，启动器只启用 `open` 和 `find`。要在该项目中开启搜索，请运行 `MOLI_SEARCH_PROVIDER=codex sh moli-web-fetch.sh install --scope project`。
 

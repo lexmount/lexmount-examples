@@ -2,6 +2,13 @@
 
 [Release guide · 发布指南](RELEASING.md)
 
+## 0.7.4 — 2026-12-29
+
+### [Moli Web Fetch](products/moli/web-fetch/)
+
+- Moli Web Fetch installs its own browser by default. Updates test the new browser before replacing the private copy. Uninstall leaves other applications' copies alone.
+- Moli Web Fetch 默认安装独立的 Moli。更新前先验证新版能读网页，卸载时保留其他程序的 Moli。
+
 ## 0.7.3 — 2026-12-29
 
 ### [Moli Web Fetch](products/moli/web-fetch/)
