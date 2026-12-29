@@ -79,14 +79,14 @@ test('a search challenge is reported without falling back to a host or a second 
   assert.match(reply.content[0].text,/DuckDuckGo.*verification/);
 });
 
-test('OpenAI uses only the dedicated key and sends just the keyword search command', t => {
+test('OpenAI pairs each endpoint with its key and sends just the keyword search command', t => {
   const dir = mkdtempSync(join(tmpdir(), 'official-'));
   t.after(() => rmSync(dir, {recursive:true,force:true}));
   const fake = join(dir,'check.cjs');
   writeFileSync(fake, `
     const assert = require('node:assert/strict');
     global.fetch = async (url,opts) => {
-      assert.equal(url,'https://api.openai.com/v1/alpha/search');
+      assert.equal(url,process.env.EXPECTED || 'https://api.openai.com/v1/alpha/search');
       assert.equal(opts.redirect,'error');
       assert.equal(opts.headers.Authorization,'Bearer test-project');
       const body = JSON.parse(opts.body);
@@ -102,13 +102,24 @@ test('OpenAI uses only the dedicated key and sends just the keyword search comma
   }})).join('\n')+'\n';
   function call(vars) {
     const r = spawnSync(process.execPath,['--require',fake,fileURLToPath(new URL('../server.mjs',import.meta.url)), '--tools','web'],
-      {input,encoding:'utf8',env:{MOLI_SEARCH_PROVIDER:'openai',PATH:'',OPENAI_API_KEY:'other',...vars}});
+      {input,encoding:'utf8',env:{MOLI_SEARCH_PROVIDER:'openai',PATH:'',...vars}});
     assert.equal(r.status,0,r.stderr);
     assert.doesNotMatch(r.stdout+r.stderr,/test-project|Bearer /);
     return r.stdout.trim().split('\n').map(JSON.parse).sort((a,b)=>a.id-b.id).map(r=>r.result);
   }
   assert.match(call({})[0].content[0].text,/MOLI_OPENAI_API_KEY/);
-  const [ok,denied]=call({MOLI_OPENAI_API_KEY:'test-project'});
+  const EXPECTED='https://relay.example/prefix/v1/alpha/search';
+  for(const vars of [
+    {OPENAI_API_KEY:'test-project'},
+    {OPENAI_API_KEY:'test-project',OPENAI_BASE_URL:'https://relay.example/prefix/v1/',EXPECTED},
+    {openai_api_key:'test-project',openai_base_url:'https://relay.example/prefix/v1',EXPECTED},
+    {MOLI_OPENAI_API_KEY:'test-project',MOLI_OPENAI_BASE_URL:'https://relay.example/prefix/v1',EXPECTED},
+  ]) assert.equal(call(vars)[0].isError,false);
+  assert.match(call({OPENAI_API_KEY:'test-project',openai_base_url:'https://unrelated.example'})[0].content[0].text,/casing/);
+  assert.match(call({OPENAI_API_KEY:'test-project',MOLI_OPENAI_BASE_URL:'https://unrelated.example'})[0].content[0].text,/MOLI_OPENAI_API_KEY/);
+  for(const base of ['http://relay.example','https://user:secret@relay.example','https://relay.example/?secret','not a url'])
+    assert.match(call({OPENAI_API_KEY:'test-project',OPENAI_BASE_URL:base})[0].content[0].text,/HTTPS/);
+  const [ok,denied]=call({MOLI_OPENAI_API_KEY:'test-project',OPENAI_API_KEY:'other',OPENAI_BASE_URL:'https://unrelated.example'});
   assert.equal(ok.isError,false,ok.content[0].text);
   assert.match(ok.content[0].text,/https:\/\/kubernetes.io/);
   assert.doesNotMatch(ok.content[0].text,/turn0search0/);
@@ -137,7 +148,7 @@ test('Codex login beta uses only the local ChatGPT account and never falls back'
   function call(status=200){
     const child=spawnSync(process.execPath,['--require',fake,fileURLToPath(new URL('../server.mjs',import.meta.url)),'--tools','web'],
       {input,encoding:'utf8',env:{HOME:home,PATH:'',MOLI_CODEX_HOME:home,MOLI_SEARCH_PROVIDER:'codex',
-        STATUS:String(status),MOLI_OPENAI_API_KEY:'other'}});
+        STATUS:String(status),OPENAI_BASE_URL:'https://relay.example',MOLI_OPENAI_API_KEY:'other'}});
     assert.doesNotMatch(child.stdout+child.stderr,/test-token|workspace/);
     return JSON.parse(child.stdout).result.content[0].text;
   }
