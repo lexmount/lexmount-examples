@@ -805,31 +805,36 @@ const bundledRelease = {
   ],
 };
 function browserRelease(path) {
-  let current;
-  if (existsSync(path)) {
-    try {
-      current = execFileSync(path, ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
-    } catch { /* Replace a broken private executable. */ }
-  }
-  let release;
+  const installed = existsSync(path);
+  let current, release;
   try {
+    if (installed) {
+      const version = execFileSync(path, ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
+      if (!/^moli \d+\.\d+\.\d+$/.test(version)) throw Error('Unknown installed version.');
+      current = version.slice(5).split('.').map(Number);
+    }
     release = JSON.parse(execFileSync('curl', [...curlFlags, '--max-time', '15',
       'https://api.github.com/repos/lexmount/moli/releases/latest'], { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }));
-    if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name)) throw Error('Invalid Moli release version.');
+    if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name) || !Array.isArray(release.assets) || !release.assets.length)
+      throw Error('Invalid Moli release metadata.');
   } catch {
-    if (/^moli \d+\.\d+\.\d+$/.test(current)) {
-      console.warn('Could not check for updates, keeping', current);
+    if (installed) {
+      console.warn('Could not check for updates, keeping the installed Moli.');
       return null;
     }
     release = bundledRelease;
     console.warn('Could not check for updates, using verified release', release.tag_name);
   }
-  if (current === 'moli ' + release.tag_name.slice(1)) return null;
+  if (current) {
+    const latest = release.tag_name.slice(1).split('.').map(Number);
+    const first = latest.findIndex((part, index) => part !== current[index]);
+    if (first === -1 || latest[first] < current[first]) return null;
+  }
   const arch = {x64:'x86_64', arm64:'aarch64', arm:'armv7'}[process.arch];
   const os = {darwin:'apple-darwin', linux:'unknown-linux-gnu'}[process.platform];
   const target = arch + '-' + os + (arch === 'armv7' && os === 'unknown-linux-gnu' ? 'eabihf' : '');
   const name = 'moli-' + target + '.tar.gz';
-  const asset = release.assets.find(a => a.name === name);
+  const asset = release.assets.find(a => a?.name === name);
   if (!arch || !os || !/^sha256:[a-f0-9]{64}$/.test(asset?.digest))
     throw Error('No verified Moli archive for ' + process.platform + '/' + process.arch);
   return { tag: release.tag_name, name, target, digest: asset.digest };

@@ -1187,3 +1187,20 @@ exit 22
   assert.notEqual(result.status, 0);
   assert.match(readFileSync(join(home,'requests'),'utf8'), /\/moli-armv7-unknown-linux-gnueabihf\.tar\.gz -o /);
 });
+
+test('an update never downgrades an installed browser when release metadata is stale or missing', t => {
+  const {home,run} = fixture(t);
+  release(home,'2.10.0');
+  assert.equal(run('install').status,0);
+  const binary = join(home,'.moli-web/bin/moli');
+  const original = readFileSync(binary);
+  release(home,'2.9.9');
+  const result = run('install');
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(readFileSync(join(home,'downloads'),'utf8'),'download\n');
+  assert.deepEqual(readFileSync(binary),original);
+  writeFileSync(binary,original.toString().replace('echo "moli 2.10.0"', 'exit 1'));
+  writeFileSync(join(home,'curl'),'#!/bin/sh\nexit 22\n');
+  const retry = run('install');
+  assert.equal(retry.status,0,retry.stderr);
+});
