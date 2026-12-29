@@ -651,8 +651,8 @@ async function verify(client) {
     return;
   }
   const codex = client === 'codex';
-  const prompt = (codex ? 'Open' : 'Use WebFetch to open') +
-    ' this exact URL including its query string. Read the page now and return its title: ' + url;
+  const prompt = 'Open this exact URL now, keeping its query string intact. ' +
+    'Read the page and quote its first sentence. Do not answer from memory: ' + url;
   const shell = process.env.SHELL || '/bin/zsh';
   const cmd = codex
     ? [
