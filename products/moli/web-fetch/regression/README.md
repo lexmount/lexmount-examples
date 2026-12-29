@@ -20,9 +20,9 @@ The script builds the standalone installer and creates a temporary home. It uses
 python3 lifecycle.py --clients claude codex
 ```
 
-Pass a single name to test just one client. Each selected CLI makes live requests before installation, after installation and after removal. Allow for model charges. Codex needs a working sign-in with a file-backed auth record. The script copies that record into the private temporary home. Claude Code needs authentication available in the environment, such as `ANTHROPIC_API_KEY`. Shell startup files and existing client settings are not imported. Use a disposable account when possible.
+Pass a single name to test just one client. Each selected CLI makes live requests before installation, after installation, after an in-place update and after removal. Allow for model charges. Codex needs a working sign-in with a file-backed auth record. The script copies that record into the private temporary home. Claude Code needs authentication available in the environment, such as `ANTHROPIC_API_KEY`. Shell startup files and existing client settings are not imported. Use a disposable account when possible.
 
-也可只指定一个客户端。每个客户端都会消耗模型额度。Codex 需已登录且本地有 auth.json，脚本只把该登录文件复制到临时用户目录。Claude Code 需通过环境提供认证，例如 `ANTHROPIC_API_KEY`。请优先使用测试账号。
+也可只指定一个客户端。脚本在安装前、安装后、原地更新后和卸载后分别读页。每个客户端都会消耗模型额度。Codex 需已登录且本地有 auth.json，脚本只把该登录文件复制到临时用户目录。Claude Code 需通过环境提供认证，例如 `ANTHROPIC_API_KEY`。请优先使用测试账号。
 
 The Codex test requests keyword search, opening a result and finding text on that page without naming a provider. It checks that the same MCP tool completed all three actions and fails on any native web event. This live test is separate from the assigned-URL benchmark.
 

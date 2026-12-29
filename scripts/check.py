@@ -37,9 +37,17 @@ def metrics(name):
 # Both prompts must work when copied without the surrounding guide.
 for name in ("README.md", "README.zh-CN.md"):
     guide = (reader / name).read_text()
-    prompts = re.findall(r"^> (.+)$", guide, re.MULTILINE)
-    if len(prompts) < 2 or not all("Moli Web Fetch" in p for p in prompts[:2]):
-        raise SystemExit(f"{name}: identify Moli Web Fetch in the install and restore prompts")
+    intro = guide.split("\n## ", 1)[0]
+    prompts = re.findall(r"^```text\n(.*?)\n```$", intro, re.MULTILINE | re.DOTALL)
+    if len(prompts) != 2:
+        raise SystemExit(f"{name}: provide separate copyable install and restore prompts")
+    install, restore = prompts
+    for prompt in prompts:
+        if "Moli Web Fetch" not in prompt or re.search(r"--client|Codex|Claude Code|WorkBuddy|Antigravity", prompt, re.I):
+            raise SystemExit(f"{name}: keep both prompts self-contained and client-neutral")
+    url = "https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh"
+    if url not in install or "sh moli-web-fetch.sh" not in install or "node ~/.moli-web/setup.mjs uninstall" not in restore:
+        raise SystemExit(f"{name}: check the download, install and uninstall instructions")
     for client in ("codex", "claude"):
         diagram = f"moli-web-fetch-{client}.webp"
         if not re.search(r"!\[[^\]]+\]\(" + re.escape(diagram) + r"\)", guide):

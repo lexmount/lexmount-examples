@@ -6,15 +6,30 @@
 
 811 道指定网址的题目，换用 Moli Web Fetch 后，Codex 子代理通过率从 **44.5% 升至 73.7%**，平均每题少用 **23.9%** 的 token。Claude Code 从 **48.6% 升至 73.9%**，少用 **13.3%**。代价是平均每题分别多花 3.63 秒和 3.06 秒。
 
-**适用场景**　让 Codex 通过一个工具搜索、打开网页和查找原文。Claude Code 只替换 WebFetch 的取页服务，WebSearch 保持原样。
+**一套提示词，适用于不同 Agent。** 点击右上角的复制按钮，粘贴给能在本机执行命令的 Agent。Codex 和 Claude Code 可替换原生读取工具。WorkBuddy、Antigravity 和其他 MCP 客户端可接入 Moli，可能还需在客户端中启用或指定它。
 
-**安装或更新**　把这句话交给你的 Agent。
+**安装或更新**
 
-> 请为当前用户全局安装 Moli Web Fetch，已安装就原地更新，保留已接入的客户端。在 Codex 中关闭原生网页工具，由 Moli 读取网页。新装默认用 Codex 本机登录搜索，保留已有搜索来源或禁搜设置。请参照 https://github.com/lexmount/lexmount-examples/blob/main/products/moli/web-fetch/README.zh-CN.md 补齐依赖，重新下载最新版安装脚本并无参数运行，重启后运行 node ~/.moli-web/setup.mjs verify 检查配置和读页回执。
+```text
+请为当前用户全局安装或原地更新 Moli Web Fetch，更新时保留 Moli 已配置的搜索来源。
+如有客户端命令，确保它在 PATH 中。补齐 Node.js 18+ 和 curl。
+在临时目录下载最新版安装脚本并原样执行，勿追加参数。
+curl -fL https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh -o moli-web-fetch.sh
+sh moli-web-fetch.sh
+如果无法写入用户配置，请申请权限后重试，不要改成仅生成配置。
+检查当前客户端是否已接入。重启后运行 node ~/.moli-web/setup.mjs verify。
+在新会话中只给网址，请它读页，不点名工具。核对本次回执后再报告结果。
+```
 
-**恢复**
+**恢复原设置**
 
-> 请卸载 Moli Web Fetch，运行 node ~/.moli-web/setup.mjs uninstall，恢复安装前的网页读取设置，清理本次接入时手动导入的连接器，保留其他修改，并告诉我需要重启哪些客户端。
+```text
+请卸载当前用户的 Moli Web Fetch，运行
+node ~/.moli-web/setup.mjs uninstall
+只清理本次安装添加的连接器，保留其他修改。
+告诉我哪些客户端需要重启。重启后在新会话中读一次网页，
+不指定工具，确认使用的是安装前的读取方式。
+```
 
 [Codex 替换图](moli-web-fetch-codex.webp) · [Claude Code 替换图](moli-web-fetch-claude.webp) · [下载安装脚本](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh) · [54 秒视频](demo.mp4) · [八类网页实测](#八类网页实测) · [六组结果](#六组结果) · [复现评测](benchmark/README.zh-CN.md)
 

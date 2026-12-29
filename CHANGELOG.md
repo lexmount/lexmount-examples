@@ -2,6 +2,13 @@
 
 [Release guide · 发布指南](RELEASING.md)
 
+## 0.7.1 — 2026-12-29
+
+### [Moli Web Fetch](products/moli/web-fetch/)
+
+- Copy the same install, update and restore prompts into any agent with terminal access. Verification now asks Codex and Claude Code to read a page without naming a tool and checks for a fresh receipt.
+- 能使用终端的 Agent 可复制同一套安装、更新和恢复提示词。验证时让 Codex 和 Claude Code 自行选择读页工具，并核对本次回执。
+
 ## 0.7.0 — 2026-12-29
 
 ### [Moli Web Fetch](products/moli/web-fetch/)
