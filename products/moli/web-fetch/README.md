@@ -51,7 +51,7 @@ The launcher passes `CLAUDE_CODE_WEBFETCH_MCP_TOOL='{"server":"moli","tool":"web
 
 ## Choose where it runs
 
-On macOS or Linux you can read a page without an agent account. The standalone script needs Node.js 18+ and curl. The installer downloads a private [Moli release](https://github.com/lexmount/moli/releases) to `~/.moli-web/bin/moli` or the project's `.moli-web/bin/moli`. Other copies stay untouched. To manage your own version, set `MOLI_BINARY` to its absolute path at first install.
+On macOS or Linux you can read a page without an agent account. The standalone script needs Node.js 18+, curl and tar. The installer downloads a private [Moli release](https://github.com/lexmount/moli/releases) to `~/.moli-web/bin/moli` or the project's `.moli-web/bin/moli`. The installer checks the archive against the release SHA-256. If GitHub limits version checks, a fresh install uses the release pinned in the installer. Updates keep the installed version. Other copies stay untouched. To manage your own version, set `MOLI_BINARY` to its absolute path when running the installer.
 
 | Scope | From this directory | With the standalone file |
 | --- | --- | --- |

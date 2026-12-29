@@ -50,7 +50,7 @@ node ~/.moli-web/setup.mjs uninstall
 
 ## 选择安装范围
 
-macOS 和 Linux 用户需要 Node.js 18+ 和 curl。直接读网页无需模型账号。默认从[官方发行版](https://github.com/lexmount/moli/releases)下载独立副本，保存在 `~/.moli-web/bin/moli`。项目模式装在项目的 `.moli-web/bin/moli`。其他程序的 Moli 不受影响。如需自行管理版本，可在首次安装时将 `MOLI_BINARY` 设为指定程序的绝对路径。
+macOS 和 Linux 用户需要 Node.js 18+、curl 和 tar。直接读网页无需模型账号。默认从[官方发行版](https://github.com/lexmount/moli/releases)下载独立副本，保存在 `~/.moli-web/bin/moli`。项目模式装在项目的 `.moli-web/bin/moli`。安装器会校验压缩包的 SHA-256。若 GitHub 限制版本查询，首次安装使用安装器指定的版本，更新时保留已有版本。其他程序的 Moli 不受影响。如需自行管理版本，可在运行安装器时将 `MOLI_BINARY` 设为指定程序的绝对路径。
 
 | 范围 | 在本目录执行 | 用独立脚本 |
 | --- | --- | --- |

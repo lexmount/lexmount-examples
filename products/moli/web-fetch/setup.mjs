@@ -18,7 +18,7 @@ import {
 } from 'node:fs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -792,16 +792,55 @@ async function install(client) {
     if (staging) rmSync(staging, { force: true, recursive: true });
   }
 }
-function currentBrowser(path) {
-  try {
-    const version = execFileSync(path, ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
-    if (!/^moli \d+\.\d+\.\d+$/.test(version)) return false;
-    const tag = execFileSync('curl', ['-fsSI', '--max-time', '15', '-o', '/dev/null', '-w',
-      '%{redirect_url}', 'https://github.com/lexmount/moli/releases/latest'], { encoding: 'utf8' });
-    return tag === 'https://github.com/lexmount/moli/releases/tag/v' + version.slice(5);
-  } catch {
-    return false;
+const curlFlags = ['--proto', '=https', '--tlsv1.2', '-fsSL', '--retry', '2'];
+// A clean install can still verify the archive when GitHub limits anonymous API requests.
+const bundledRelease = {
+  tag_name: 'v1.1.37',
+  assets: [
+    { name: 'moli-aarch64-apple-darwin.tar.gz', digest: 'sha256:2bdb45d8c5f9b28296d98db99fb4ca6820a2744734ad8f005f623b9265827937' },
+    { name: 'moli-aarch64-unknown-linux-gnu.tar.gz', digest: 'sha256:a5fba551a2085fab6d5e509ed514934047f28893843574c247399f383b0bf27e' },
+    { name: 'moli-armv7-unknown-linux-gnueabihf.tar.gz', digest: 'sha256:61e1024ed81487b566cbd654dce5ba30ecb903c386710fbc583cafa5cbd9e14a' },
+    { name: 'moli-x86_64-apple-darwin.tar.gz', digest: 'sha256:048484b506f95b6d4f7b4d88a31ea7cb96b83d88e1a867ffb2d97b056e35f998' },
+    { name: 'moli-x86_64-unknown-linux-gnu.tar.gz', digest: 'sha256:ed63ac9dcb83c8a0513fa6f3c5e0bf573eaf7e749555c8fe5dc42b9a48fa0203' },
+  ],
+};
+function browserRelease(path) {
+  let current;
+  if (existsSync(path)) {
+    try {
+      current = execFileSync(path, ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
+    } catch { /* Replace a broken private executable. */ }
   }
+  let release;
+  try {
+    release = JSON.parse(execFileSync('curl', [...curlFlags, '--max-time', '15',
+      'https://api.github.com/repos/lexmount/moli/releases/latest'], { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }));
+    if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name)) throw Error('Invalid Moli release version.');
+  } catch {
+    if (/^moli \d+\.\d+\.\d+$/.test(current)) {
+      console.warn('Could not check for updates, keeping', current);
+      return null;
+    }
+    release = bundledRelease;
+    console.warn('Could not check for updates, using verified release', release.tag_name);
+  }
+  if (current === 'moli ' + release.tag_name.slice(1)) return null;
+  const arch = {x64:'x86_64', arm64:'aarch64', arm:'armv7'}[process.arch];
+  const os = {darwin:'apple-darwin', linux:'unknown-linux-gnu'}[process.platform];
+  const target = arch + '-' + os;
+  const name = 'moli-' + target + '.tar.gz';
+  const asset = release.assets.find(a => a.name === name);
+  if (!arch || !os || !/^sha256:[a-f0-9]{64}$/.test(asset?.digest))
+    throw Error('No verified Moli archive for ' + process.platform + '/' + process.arch);
+  return { tag: release.tag_name, name, target, digest: asset.digest };
+}
+function downloadBrowser(stage, { tag, name, target, digest }) {
+  const archive = join(stage, name);
+  const url = 'https://github.com/lexmount/moli/releases/download/' + tag + '/' + name;
+  execFileSync('curl', [...curlFlags, url, '-o', archive]);
+  if ('sha256:' + createHash('sha256').update(readFileSync(archive)).digest('hex') !== digest)
+    throw Error('Moli archive checksum mismatch.');
+  execFileSync('tar', ['-xzf', archive, '-C', stage, '--strip-components=1', 'moli-' + tag + '-' + target + '/moli']);
 }
 // Test a new browser before changing any registrations. Publish it last, on the same filesystem.
 async function installBrowser(external, files, change) {
@@ -814,17 +853,11 @@ async function installBrowser(external, files, change) {
       if (existsSync(target) && (!previous.downloaded || !lstatSync(target).isFile()))
         throw Error('Refusing to replace an unmanaged file at ' + target);
     }
-    if (!external && !(existsSync(target) && currentBrowser(target))) {
+    const release = !external && browserRelease(target);
+    if (release) {
       mkdirSync(dirname(target), { recursive: true });
       stage = mkdtempSync(join(dirname(target), '.download-'));
-      const script = execFileSync('curl', [
-        '--proto', '=https', '--tlsv1.2', '-fsSL', '--retry', '2',
-        'https://github.com/lexmount/moli/releases/latest/download/moli-installer.sh',
-      ]);
-      execFileSync('/bin/sh', [], {
-        input: script,
-        env: { ...process.env, MOLI_INSTALL_DIR: stage },
-      });
+      downloadBrowser(stage, release);
       process.env.MOLI_BINARY = join(stage, 'moli');
       if (!lstatSync(process.env.MOLI_BINARY).isFile()) throw Error('Expected a Moli executable.');
     } else process.env.MOLI_BINARY = external || managed;
@@ -846,8 +879,8 @@ function browserPath(override) {
 }
 function moveClaude(old, binary) {
   const spec = JSON.parse(read(mcp));
-  const env = spec.mcpServers.moli.env;
-  if (env.MOLI_BINARY !== old) throw Error('Check the modified Claude registration in ' + mcp);
+  const env = spec?.mcpServers?.moli?.env;
+  if (!env || env.MOLI_BINARY !== old) throw Error('Check the modified Claude registration in ' + mcp);
   env.MOLI_BINARY = binary;
   return spec;
 }
