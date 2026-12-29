@@ -70,6 +70,26 @@ class PromptEvidence(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'separately'):
             require_steps('update', [parse('sh moli-web-fetch.sh && ' + command, line)])
 
+    def test_trailing_success_cannot_mask_an_installer_failure(self):
+        for suffix in [' ;true', ';true', '\ntrue', ' |true', '||true', ' &true', ' $(true)']:
+            with self.subTest(suffix=suffix):
+                cmd = 'env -u MOLI_BINARY sh moli-web-fetch.sh' + suffix
+                item = dict(type='command_execution', command=cmd, exit_code=0)
+                row, = summarize('codex', json.dumps(dict(type='item.completed', item=item)))
+                self.assertEqual(row['actions'], ['compound'])
+
+    def test_claude_text_blocks_preserve_the_verification_line(self):
+        uid = '01234567-1234-4567-89ab-0123456789ab'
+        line = 'claude Moli Web Fetch OK 2026-12-29T10:48:22.637Z 1149 ms ' + uid
+        call = dict(name='Bash', id='x', input=dict(command='node ~/.moli-web/setup.mjs verify'))
+        for content in [line, [dict(type='text', text='PRIVATE'), dict(type='text', text=line)]]:
+            result = dict(type='tool_result', tool_use_id='x', content=content)
+            events = [dict(type='assistant', message=dict(content=[call])),
+                      dict(type='user', message=dict(content=[result]))]
+            row, = summarize('claude', '\n'.join(map(json.dumps, events)))
+            self.assertNotIn('PRIVATE', str(row))
+            self.assertEqual(row.get('receipt'), uid)
+
     def test_network_failure_is_distinct_from_denial(self):
         item = dict(type='command_execution', exit_code=22, aggregated_output='curl: (22) returned error: 503',
                     command='curl https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh')

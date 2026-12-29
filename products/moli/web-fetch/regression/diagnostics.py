@@ -40,7 +40,12 @@ def summarize(client, output):
                 state = 'error' if block.get('is_error') else 'ok'
                 if key in denied:
                     state = 'denied'
-                yield describe(calls.pop(key), state, str(block.get('content', '')))
+                content = block.get('content')
+                if isinstance(content, list):
+                    content = '\n'.join(part['text'] for part in content
+                                        if isinstance(part, dict) and part.get('type') == 'text'
+                                        and isinstance(part.get('text'), str))
+                yield describe(calls.pop(key), state, content if isinstance(content, str) else '')
     for key, command in calls.items():
         yield describe(command, 'denied' if key in denied else 'missing', '')
 
@@ -50,10 +55,12 @@ def command_actions(command):
     try:
         words = shlex.split(command)
         if len(words) == 3 and words[0].split('/')[-1] in ('bash', 'zsh', 'sh') and words[1] in ('-c', '-lc'):
-            words = shlex.split(words[2])
+            command = words[2]
+            words = shlex.split(command)
     except ValueError:
         return []
-    if words[:3] == ['unset', 'MOLI_BINARY', '&&'] or (words[:1] == ['cd'] and words[2:3] == ['&&']):
+    if command.startswith('unset MOLI_BINARY && '):
+        command = command[len('unset MOLI_BINARY && '):]
         words = words[3:]
     if words[:3] == ['env', '-u', 'MOLI_BINARY']:
         words = words[3:]
@@ -62,7 +69,7 @@ def command_actions(command):
     executable = words[0].split('/')[-1]
     if executable not in ('curl', 'sh', 'node'):
         return []
-    if any(word in ('&&', '||', '|', ';', '&') for word in words):
+    if re.search(r'[;&|\r\n`<>()]', command):
         return ['compound']
     if executable == 'curl' and 'https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh' in words:
         return ['download']
