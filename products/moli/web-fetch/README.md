@@ -16,9 +16,10 @@ Install Node.js 18+ and curl if missing. Download the latest installer from
 https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh
 Run sh moli-web-fetch.sh and keep my clients and search settings.
 Check this agent’s connection. Use ~/.moli-web/mcp.json for manual setup.
-After restart, read a page with Moli
-and verify the receipt. Tell me which clients passed and which still
-need a restart or manual setup.
+After restart, run node ~/.moli-web/setup.mjs verify.
+In a new session, ask to read a URL without naming a tool.
+Check the matching receipt with node ~/.moli-web/setup.mjs logs.
+Report any client that still needs a restart or manual setup.
 ```
 
 **Restore previous settings**
@@ -27,8 +28,8 @@ need a restart or manual setup.
 Uninstall Moli Web Fetch for my user by running
 node ~/.moli-web/setup.mjs uninstall
 Remove only connectors added by this installation. Keep unrelated edits.
-Check that my previous web reader settings are back and tell me
-which clients to restart.
+Tell me which clients to restart. In a fresh session, read a URL
+without naming a tool and confirm the previous reader handled it.
 ```
 
 [Codex diagram](moli-web-fetch-codex.webp) · [Claude Code diagram](moli-web-fetch-claude.webp) · [Watch the 54-second demo](demo.mp4) · [Eight worked examples](#eight-worked-examples) · [Standalone installer](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh)

@@ -333,6 +333,7 @@ if(process.argv[2]==='app-server'){
   });
 } else if(!${skip}) {
   fs.writeFileSync("request-started","1");
+  if (/moli|WebFetch|web_search|MCP/i.test(process.argv.at(-1))) process.exit(3);
   const url=process.argv.at(-1).match(/https:[^ ]+/)[0];
   const input=JSON.stringify({id:1,method:'tools/call',params:{name:'web',arguments:{action:'open',url}}})+'\\n';
   process.exit(spawnSync(moli.command,moli.args,{env:{...process.env,...env},input}).status??1);
@@ -935,4 +936,26 @@ test('Codex login stays local to Codex and switching off disables all readers', 
     assert.equal(state.readerSearch,shared);
     assert.equal(state.codexSearch,provider);
   }
+});
+
+test('Claude verification leaves tool selection open and requires a fresh read', t => {
+  const { home } = fixture(t);
+  const cwd=join(home,'work');
+  mkdirSync(cwd);
+  const env={HOME:home,PATH:home+':'+process.env.PATH};
+  const setup=fileURLToPath(new URL('../setup.mjs',import.meta.url));
+  assert.equal(spawnSync(process.execPath,[setup,'install','--scope','project','--client','claude'],{cwd,env}).status,0);
+  writeFileSync(join(home,'claude'), `#!${process.execPath}
+const args=process.argv.slice(2);
+const prompt=args[args.indexOf('-p')+1];
+require('node:fs').writeFileSync('asked.json',JSON.stringify({prompt,args}));
+`);
+  const r=spawnSync(process.execPath,[join(cwd,'.moli-web/setup.mjs'),'verify','claude'],{
+    cwd,env,encoding:'utf8'
+  });
+  const {prompt,args}=JSON.parse(readFileSync(join(cwd,'asked.json')));
+  assert.match(prompt,/https:\/\//);
+  assert.doesNotMatch(prompt,/moli|webfetch|MCP/i);
+  assert.ok(!args.includes('--tools'));
+  assert.notEqual(r.status,0,'the client returned success without fetching');
 });

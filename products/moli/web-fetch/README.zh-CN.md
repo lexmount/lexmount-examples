@@ -16,7 +16,9 @@
 https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh
 运行 sh moli-web-fetch.sh，保留已有客户端和搜索设置。
 检查当前 Agent 是否已接入，需要手动配置时参考 ~/.moli-web/mcp.json。
-重启后用 Moli 读一次网页，核对回执。
+重启后运行 node ~/.moli-web/setup.mjs verify。
+在新会话里给一个网址，请它读网页，不指定工具。
+运行 node ~/.moli-web/setup.mjs logs，核对这次读页的回执。
 告诉我哪些客户端已验证，哪些还需要重启或手动启用。
 ```
 
@@ -26,7 +28,8 @@ https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-
 请卸载当前用户的 Moli Web Fetch，运行
 node ~/.moli-web/setup.mjs uninstall
 只清理本次安装添加的连接器，保留其他修改。
-检查网页读取设置是否已恢复，告诉我哪些客户端需要重启。
+告诉我哪些客户端需要重启。重启后在新会话中读一次网页，
+不指定工具，确认使用的是安装前的读取方式。
 ```
 
 [Codex 替换图](moli-web-fetch-codex.webp) · [Claude Code 替换图](moli-web-fetch-claude.webp) · [下载安装脚本](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh) · [54 秒视频](demo.mp4) · [八类网页实测](#八类网页实测) · [六组结果](#六组结果) · [复现评测](benchmark/README.zh-CN.md)

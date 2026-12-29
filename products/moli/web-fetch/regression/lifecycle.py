@@ -21,7 +21,7 @@ def run(env, cwd, *cmd, stdin=None, success=True):
 
 def codex_items(call, prompt):
     out = call('codex', 'exec', '--ephemeral', '--skip-git-repo-check', '--json',
-               '--disable', 'shell_tool', prompt)
+               prompt)
     events = [json.loads(line) for line in out.splitlines() if line.startswith('{')]
     return [e['item'] for e in events if e.get('type') == 'item.completed']
 
@@ -52,9 +52,9 @@ def check_search(call):
 
 def read_native(call, client):
     url = "https://quotes.toscrape.com/"
-    prompt = f"Open {url} with the built-in web tool. Return only the author of the first quote. Do not search."
+    prompt = f"Open {url}. Return only the author of the first quote. Do not search."
     if client == 'claude':
-        out = call('/bin/bash', '-ic', 'claude "$@"', 'probe', '-p', prompt, '--tools', 'WebFetch',
+        out = call('/bin/bash', '-ic', 'claude "$@"', 'probe', '-p', prompt,
                    '--allowedTools', 'WebFetch', '--output-format', 'stream-json', '--verbose',
                    '--no-session-persistence')
         events = [json.loads(line) for line in out.splitlines() if line.startswith('{')]
@@ -90,6 +90,7 @@ def exercise(root, clients):
         (home / '.codex/config.toml').write_text('web_search = "live"\n')
         if auth.is_file():
             shutil.copyfile(auth, home / '.codex/auth.json')
+            (home / '.codex/auth.json').chmod(0o600)
     script = root / 'moli-web-fetch.sh'
     script.write_text(run(env, work, 'node', ROOT / 'bundle.mjs'))
     folder = home / '.moli-web'
@@ -134,6 +135,10 @@ def exercise(root, clients):
         print(manage('verify', client).strip(), flush=True)
         if client == 'codex':
             check_search(call)
+    if clients:
+        call('sh', script)
+        for client in clients:
+            print('After update:', manage('verify', client).strip(), flush=True)
     for _ in range(2):
         call('sh', script, 'install', '--mcp-config', host)
     print(manage('verify', 'mcp').strip(), flush=True)

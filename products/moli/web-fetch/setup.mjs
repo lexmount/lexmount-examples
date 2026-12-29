@@ -623,7 +623,7 @@ async function checkCodex(cli) {
 }
 async function verify(client) {
   const id = randomUUID(),
-    url = 'https://example.com/?moli_check=' + id;
+    url = 'https://example.com/?check=' + id;
   if (client === 'mcp') {
     for (const h of hosts)
       if (!isDeepStrictEqual(hostConfig(h.file).data.mcpServers?.moli, h.spec))
@@ -635,12 +635,7 @@ async function verify(client) {
     return;
   }
   const codex = client === 'codex';
-  const prompt =
-    'Call ' +
-    (codex ? 'moli web action open' : 'WebFetch') +
-    ' once with this exact URL including query ' +
-    url +
-    ' and return the heading. Do not use search, shell or other tools.';
+  const prompt = 'Open this exact URL including its query string and tell me what the page is for: ' + url;
   const shell = process.env.SHELL || '/bin/zsh';
   const cmd = codex
     ? [
@@ -656,8 +651,6 @@ async function verify(client) {
         ...(project ? [wrapper] : [shell, '-ic', 'claude "$@"', 'verify']),
         '-p',
         prompt,
-        '--tools',
-        'WebFetch',
         '--allowedTools',
         'WebFetch',
         '--no-session-persistence',
