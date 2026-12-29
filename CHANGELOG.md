@@ -2,6 +2,13 @@
 
 [Release guide · 发布指南](RELEASING.md)
 
+## 0.8.1 — 2026-12-29
+
+### [Moli Web Fetch](products/moli/web-fetch/)
+
+- If an agent adds a fragment such as `#Environment` to the verification URL, Moli Web Fetch now matches the read to its receipt. The receipt keeps the verification ID and omits the fragment.
+- Agent 给验证网址加上 `#Environment` 等页内锚点时，Moli Web Fetch 也能识别本次读页。回执保留验证编号，不记录锚点。
+
 ## 0.8.0 — 2026-12-29
 
 ### [Moli Web Fetch](products/moli/web-fetch/)
