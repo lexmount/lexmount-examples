@@ -27,9 +27,9 @@ ask to read a URL without naming a tool. Check the receipt before reporting.
 ```text
 Uninstall Moli Web Fetch for my user by running
 node ~/.moli-web/setup.mjs uninstall
-Remove only connectors added by this installation. Keep unrelated edits.
-Tell me which clients to restart. In a fresh session, read a URL
-without naming a tool and confirm the previous reader handled it.
+Let the uninstaller restore my settings. Do not edit files by hand.
+Report the result and which clients to restart, then stop.
+Check the previous reader only in a fresh session after restart.
 ```
 
 [Codex diagram](moli-web-fetch-codex.webp) · [Claude Code diagram](moli-web-fetch-claude.webp) · [Watch the 54-second demo](demo.mp4) · [Eight worked examples](#eight-worked-examples) · [Standalone installer](https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh)
