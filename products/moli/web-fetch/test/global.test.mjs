@@ -54,6 +54,7 @@ function fixture(t, options = {}) {
     writeFileSync(join(home, name), '#!/bin/sh\nprintf "%0500d" 1\n', { mode: 0o755 });
   release(home);
   symlinkSync('/usr/bin/tar', join(home,'tar'));
+  if (process.platform === 'linux') symlinkSync('/usr/bin/gzip', join(home,'gzip'));
   const vs = join(home, process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Code/User');
   mkdirSync(vs, { recursive: true });
   const failWrite = (file, cwd = home, options = [], vars = {}) => {
