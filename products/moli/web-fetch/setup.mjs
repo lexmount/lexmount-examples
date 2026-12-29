@@ -807,12 +807,13 @@ const bundledRelease = {
 function browserRelease(path) {
   const installed = existsSync(path);
   let current, release;
-  try {
-    if (installed) {
-      const version = execFileSync(path, ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
-      if (!/^moli \d+\.\d+\.\d+$/.test(version)) throw Error('Unknown installed version.');
+  if (installed) {
+    const probe = spawnSync(path, ['--version'], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });
+    const version = probe.stdout?.trim();
+    if (probe.status === 0 && /^moli \d+\.\d+\.\d+$/.test(version))
       current = version.slice(5).split('.').map(Number);
-    }
+  }
+  try {
     release = JSON.parse(execFileSync('curl', [...curlFlags, '--max-time', '15',
       'https://api.github.com/repos/lexmount/moli/releases/latest'], { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }));
     if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name) || !Array.isArray(release.assets) || !release.assets.length)
@@ -842,7 +843,8 @@ function browserRelease(path) {
 function downloadBrowser(stage, { tag, name, target, digest }) {
   const archive = join(stage, name);
   const url = 'https://github.com/lexmount/moli/releases/download/' + tag + '/' + name;
-  execFileSync('curl', [...curlFlags, url, '-o', archive]);
+  execFileSync('curl', [...curlFlags, url, '-o', archive, '--connect-timeout', '20',
+    '--speed-limit', '1', '--speed-time', '60', '--max-time', '1200']);
   if ('sha256:' + createHash('sha256').update(readFileSync(archive)).digest('hex') !== digest)
     throw Error('Moli archive checksum mismatch.');
   execFileSync('tar', ['-xzf', archive, '-C', stage, '--strip-components=1', 'moli-' + tag + '-' + target + '/moli']);
