@@ -21,8 +21,13 @@ import { fileURLToPath } from 'node:url';
 
 const spawnSync = (cmd, args, opts) => runSync(cmd, args, { timeout: 15000, killSignal: 'SIGKILL', ...opts });
 function release(home, version = '2.4.5', size = 500) {
-  const target = ({x64:'x86_64',arm64:'aarch64',arm:'armv7'})[process.arch] +
-    (process.platform === 'darwin' ? '-apple-darwin' : '-unknown-linux-gnu');
+  const target = {
+    'darwin-arm64': 'aarch64-apple-darwin',
+    'darwin-x64': 'x86_64-apple-darwin',
+    'linux-arm64': 'aarch64-unknown-linux-gnu',
+    'linux-arm': 'armv7-unknown-linux-gnueabihf',
+    'linux-x64': 'x86_64-unknown-linux-gnu',
+  }[process.platform + '-' + process.arch];
   const name = 'moli-' + target + '.tar.gz';
   const dir = 'moli-v' + version + '-' + target;
   mkdirSync(join(home, dir), { recursive:true });
@@ -1159,7 +1164,26 @@ while [ "$#" -gt 0 ]; do
 done
 `);
   const result = run('install');
+  assert.notEqual(result.status, 0);
   assert.match(result.stderr, /checksum mismatch/);
   assert.match(readFileSync(join(home,'request'),'utf8'), /download\/v\d+\.\d+\.\d+\//);
   assert.ok(!existsSync(config));
+});
+
+test('32-bit ARM Linux selects the published hard-float archive when GitHub limits requests', t => {
+  const { home } = fixture(t);
+  const preload = join(home, 'arm.cjs');
+  writeFileSync(preload, `
+    Object.defineProperty(process, 'platform', {value:'linux'});
+    Object.defineProperty(process, 'arch', {value:'arm'});
+  `);
+  writeFileSync(join(home, 'curl'), `#!/bin/sh
+echo "$@" >> "$HOME/requests"
+exit 22
+`);
+  const setup = fileURLToPath(new URL('../setup.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, ['--require',preload,setup,'install','--client','mcp'],
+    {env:{HOME:home, PATH:home+':'+process.env.PATH}, encoding:'utf8'});
+  assert.notEqual(result.status, 0);
+  assert.match(readFileSync(join(home,'requests'),'utf8'), /\/moli-armv7-unknown-linux-gnueabihf\.tar\.gz -o /);
 });

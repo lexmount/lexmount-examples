@@ -827,7 +827,7 @@ function browserRelease(path) {
   if (current === 'moli ' + release.tag_name.slice(1)) return null;
   const arch = {x64:'x86_64', arm64:'aarch64', arm:'armv7'}[process.arch];
   const os = {darwin:'apple-darwin', linux:'unknown-linux-gnu'}[process.platform];
-  const target = arch + '-' + os;
+  const target = arch + '-' + os + (arch === 'armv7' && os === 'unknown-linux-gnu' ? 'eabihf' : '');
   const name = 'moli-' + target + '.tar.gz';
   const asset = release.assets.find(a => a.name === name);
   if (!arch || !os || !/^sha256:[a-f0-9]{64}$/.test(asset?.digest))
