@@ -30,7 +30,10 @@ def summarize(client, output):
             if not isinstance(block, dict):
                 continue
             if block.get('name') == 'Bash':
-                calls[block['id']] = block['input']['command']
+                payload = block.get('input')
+                command = payload.get('command') if isinstance(payload, dict) else None
+                if isinstance(command, str) and isinstance(block.get('id'), str):
+                    calls[block['id']] = command
             key = block.get('tool_use_id')
             if key in calls and block.get('type') == 'tool_result':
                 state = 'error' if block.get('is_error') else 'ok'
@@ -64,6 +67,12 @@ def describe(command, state, output, code=None):
                           ('Configured (not verified yet)', 'configured'), ('Moli Web Fetch removed', 'removed')]:
         if marker in output:
             row[label] = True
+    if actions and state == 'ok':
+        if row.get('os_denied'):
+            row['result'] = 'denied'
+        elif any(row.get(k) for k in ('checksum', 'client_failed', 'spawn_failed', 'read_failed',
+                                      'verify_failed', 'missing_receipt')):
+            row['result'] = 'error'
     row['modifiers'] = [k for k in ('mktemp', 'cd ', 'unset ', '&&', 'env -u') if k in command]
     return row
 

@@ -45,6 +45,16 @@ class PromptEvidence(unittest.TestCase):
                     require_steps('update', rows + [failure])
                 require_steps('update', [failure] + rows)
 
+    def test_wrapper_exit_cannot_hide_a_failed_read_or_permission_denial(self):
+        for output, expected in [('Permission denied', 'denied'),
+                                 ('Moli Web Fetch OK\nverification client exited: 1', 'error'),
+                                 ('Could not check for updates, keeping the installed Moli.', 'ok')]:
+            with self.subTest(output=output):
+                item = dict(type='command_execution', exit_code=0, command='node ~/.moli-web/setup.mjs verify',
+                            aggregated_output=output)
+                row, = summarize('codex', json.dumps(dict(type='item.completed', item=item)))
+                self.assertEqual(row['result'], expected)
+
     def test_network_failure_is_distinct_from_denial(self):
         item = dict(type='command_execution', exit_code=22, aggregated_output='curl: (22) returned error: 503',
                     command='curl https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh')
