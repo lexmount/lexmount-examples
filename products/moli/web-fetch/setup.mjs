@@ -28,7 +28,10 @@ import { fileURLToPath } from 'node:url';
 const HOME = homedir(),
   HERE = dirname(fileURLToPath(import.meta.url));
 const [action = 'install', ...args] = process.argv.slice(2);
-const mode = action === 'install' && ['--cache','--redownload'].includes(args[0]) ? args.shift() : null;
+const modes = action === 'install' ? args.filter(arg => ['--cache','--redownload'].includes(arg)) : [];
+if (modes.length > 1) throw Error('Choose either --cache or --redownload.');
+const [mode] = modes;
+if (mode) args.splice(args.indexOf(mode), 1);
 const forceDownload = mode === '--redownload';
 const scoped = args.indexOf('--scope');
 const explicitProject = action === 'install' && scoped >= 0 && args[scoped + 1] === 'project';
@@ -674,13 +677,15 @@ async function verify(client) {
       ];
   if (codex) await checkCodex(cmd[0]);
   const result = spawnSync(cmd[0], cmd.slice(1), { timeout: 120000, killSignal: 'SIGKILL', stdio: 'ignore' });
-  if (result.error) throw Error('verification process failed: ' + result.error.code);
-  if (result.status !== 0) throw Error('verification client exited: ' + (result.signal || result.status));
   const calls = receipts(codex ? CX : CC).filter(
     (r) => r.check === id && r.action === (codex ? 'open' : 'WebFetch'),
   );
-  if (!calls.length) throw Error('No matching read receipt. Check client routing and tool permissions.');
   const receipt = calls.find(r => r.ok);
+  let outcome = 'no matching receipt';
+  if (calls.length) outcome = receipt ? 'read succeeded' : 'read failed';
+  if (result.error) throw Error('verification process failed: ' + result.error.code + ', ' + outcome);
+  if (result.status !== 0) throw Error('verification client exited: ' + (result.signal || result.status) + ', ' + outcome);
+  if (!calls.length) throw Error('No matching read receipt. Check client routing and tool permissions.');
   if (!receipt) throw Error('Moli received the request but could not read the verification page.');
   console.log(client, 'Moli Web Fetch OK', receipt.at, receipt.ms + ' ms', id);
 }
@@ -856,17 +861,28 @@ function downloadBrowser(stage, { tag, name, target, digest }) {
   const cached = join(dir, name);
   const valid = () => 'sha256:' + createHash('sha256').update(readFileSync(archive)).digest('hex') === digest;
   let hit = false;
-  if (mode === '--cache' && existsSync(cached) && lstatSync(cached).isFile()) {
-    copyFileSync(cached, archive);
-    hit = valid();
+  if (mode === '--cache') {
+    for (const path of [dirname(dir), dir]) {
+      if (!existsSync(path)) mkdirSync(path, {mode:0o700});
+      const info = lstatSync(path);
+      if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & (path === dir ? 0o077 : 0o022)))
+        throw Error('Expected a private cache directory: ' + path);
+    }
+    try {
+      if (lstatSync(cached).isFile()) {
+        copyFileSync(cached, archive);
+        hit = valid();
+      }
+    } catch {
+      // The archive may have been evicted during the copy.
+      rmSync(archive, {force:true});
+    }
   }
   if (!hit) {
     execFileSync('curl', [...curlFlags, url, '-o', archive, '--connect-timeout', '20',
       '--speed-limit', '1', '--speed-time', '60', '--max-time', '1200']);
     if (!valid()) throw Error('Moli archive checksum mismatch.');
     if (mode === '--cache') {
-      mkdirSync(dir, {recursive:true, mode:0o700});
-      if (!lstatSync(dir).isDirectory()) throw Error('Expected a private cache directory.');
       const temp = mkdtempSync(join(dir, '.write-'));
       try {
         copyFileSync(archive, join(temp, name));

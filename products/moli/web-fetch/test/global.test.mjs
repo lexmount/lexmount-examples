@@ -1291,4 +1291,26 @@ require('node:fs').appendFileSync(process.env.HOME+'/.moli-web/claude-last.json.
   const rejected = verify();
   assert.equal(rejected.status, 1, rejected.stderr);
   assert.match(rejected.stderr, /received the request but could not read/);
+  writeFileSync(cli,readFileSync(cli,'utf8').replace('ok:false','ok:true') + '\nprocess.exitCode = 17;\n');
+  const late = verify();
+  assert.equal(late.status, 1);
+  assert.match(late.stderr, /client exited: 17.*read succeeded/);
+});
+
+test('cache flags work after client options and never write to an unsafe directory', t => {
+  const {home,run} = fixture(t);
+  const dir = join(home,'.cache/moli-web-fetch');
+  mkdirSync(dir, {recursive:true});
+  chmodSync(dir,0o777);
+  const unsafe = run('install','--cache','--client','mcp');
+  assert.notEqual(unsafe.status, 0);
+  assert.match(unsafe.stderr, /cache directory/);
+  assert.deepEqual(readdirSync(dir), []);
+  chmodSync(dir,0o700);
+  const safe = run('install','--client','mcp','--cache');
+  assert.equal(safe.status, 0, safe.stderr);
+  const forced = run('install','--client','mcp','--redownload');
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.equal(readFileSync(join(home,'downloads'),'utf8'),'download\ndownload\n');
+  assert.notEqual(run('install','--redownload','--cache').status, 0);
 });

@@ -56,7 +56,7 @@ def describe(command, state, output, code=None):
             row[key] = int(match[1])
     for marker, label in [('checksum mismatch', 'checksum'), ('Moli Web Fetch: cache hit', 'cache_hit'),
                           ('Moli Web Fetch: downloaded', 'downloaded'), ('Moli Web Fetch: reused', 'reused'),
-                          ('Moli Web Fetch OK', 'verified'), ('No matching read receipt', 'missing_receipt'),
+                          ('Moli Web Fetch OK', 'verified'), ('read succeeded', 'read_succeeded'), ('No matching read receipt', 'missing_receipt'),
                           ('verification client exited', 'client_failed'), ('verification process failed', 'spawn_failed'),
                           ('could not read the verification page', 'read_failed'), ('verification failed', 'verify_failed'),
                           ('Operation not permitted', 'os_denied'), ('Permission denied', 'os_denied'), ('No such file or directory', 'path'),
@@ -71,11 +71,14 @@ def describe(command, state, output, code=None):
 def require_steps(phase, rows):
     """A request is not evidence of execution. Only completed commands advance a phase."""
     required = ['uninstall'] if phase.startswith('restore') else ['download', 'installer', 'verify']
+    position = -1
     for step in required:
-        matching = [row for row in rows if step in row['actions']]
+        matching = [(i, row) for i, row in enumerate(rows) if i > position and step in row['actions']]
         if not matching:
-            raise RuntimeError(f'{phase}: missing {step} command')
-        if not any(row['result'] == 'ok' for row in matching):
-            raise RuntimeError(f"{phase}: {step} {matching[-1]['result']}")
-        if step == 'verify' and not any(row.get('verified') and row['result'] == 'ok' for row in matching):
+            raise RuntimeError(f'{phase}: missing {step} command in sequence')
+        successful = [(i, row) for i, row in matching if row['result'] == 'ok']
+        if not successful:
+            raise RuntimeError(f"{phase}: {step} {matching[-1][1]['result']}")
+        position, row = successful[-1]
+        if step == 'verify' and not row.get('verified'):
             raise RuntimeError(f'{phase}: verify produced no fresh receipt')

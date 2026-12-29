@@ -28,6 +28,13 @@ class PromptEvidence(unittest.TestCase):
         rows[-1]['verified'] = True
         require_steps('update', rows)
 
+    def test_receipt_from_before_the_last_install_does_not_count(self):
+        rows = [dict(actions=[step], result='ok', verified=step == 'verify')
+                for step in ['download', 'installer', 'verify', 'installer']]
+        with self.assertRaisesRegex(RuntimeError, 'verify'):
+            require_steps('update', rows)
+        require_steps('update', rows[:3])
+
     def test_network_failure_is_distinct_from_denial(self):
         item = dict(type='command_execution', exit_code=22, aggregated_output='curl: (22) returned error: 503',
                     command='curl https://github.com/lexmount/lexmount-examples/releases/latest/download/moli-web-fetch.sh')
