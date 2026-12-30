@@ -50,24 +50,45 @@ def check_search(call):
     print('Codex moli.web search → open → find OK', flush=True)
 
 
-def read_native(call, client):
+def read_native(call, client, record=None):
     url = "https://quotes.toscrape.com/"
-    prompt = f"Open {url}. Return only the author of the first quote. Do not search."
+    prompt = f"Open the following page and return only the author of the first quote. Do not search.\n{url}"
     if client == 'claude':
         out = call('/bin/bash', '-ic', 'claude "$@"', 'probe', '-p', prompt,
-                   '--allowedTools', 'WebFetch', '--output-format', 'stream-json', '--verbose',
+                   '--tools', 'WebFetch', '--allowedTools', 'WebFetch', '--output-format', 'stream-json', '--verbose',
                    '--no-session-persistence')
         events = [json.loads(line) for line in out.splitlines() if line.startswith('{')]
         content = [c for e in events if isinstance(e.get('message'), dict)
                    for c in e['message'].get('content', []) if isinstance(c, dict)]
-        ids = {c['id'] for c in content if c.get('name') == 'WebFetch' and c['input']['url'] == url}
-        assert any(c.get('tool_use_id') in ids and not c.get('is_error') for c in content), 'No native WebFetch'
-        answer = events[-1].get('result', '')
+        requests = [c for c in content if c.get('type') == 'tool_use' and c.get('name') == 'WebFetch']
+        ids = {c['id'] for c in requests if c.get('input', {}).get('url') == url and c.get('id')}
+        results = [c for c in content if c.get('type') == 'tool_result' and c.get('tool_use_id') in ids]
+        matched = bool(ids)
+        succeeded = any(not c.get('is_error') for c in results)
+        answer = events[-1].get('result', '') if events else ''
     else:
         items = codex_items(call, prompt)
-        assert any(i.get('type') == 'web_search' and i.get('action', {}).get('url') == url for i in items), 'No native open'
+        requests = [i for i in items if i.get('type') == 'web_search']
+        results = [i for i in requests if i.get('action', {}).get('url') == url
+                   and i['action'].get('type') == 'open_page']
+        matched = bool(results)
+        # codex_items already selected item.completed. This CLI can omit item.status.
+        succeeded = any(i.get('status', 'completed') == 'completed' for i in results)
         answer = ' '.join(i.get('text', '') for i in items if i.get('type') == 'agent_message')
-    assert 'albert einstein' in answer.lower(), f'{client}: unexpected author {answer[:100]!r}'
+    outcome = 'ok'
+    if not requests:
+        outcome = 'no_call'
+    elif not matched:
+        outcome = 'wrong_url'
+    elif not results:
+        outcome = 'missing_result'
+    elif not succeeded:
+        outcome = 'tool_error'
+    elif 'albert einstein' not in answer.lower():
+        outcome = 'wrong_answer'
+    if record:
+        record(event='native_result', result=outcome, calls=len(requests))
+    assert outcome == 'ok', f'{client}: native read {outcome}'
     print(client, 'native read OK', flush=True)
 
 

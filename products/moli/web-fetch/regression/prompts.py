@@ -121,7 +121,7 @@ def exercise(client, language, home, record, redownload, cache):
             check(any(row.get('cache_hit') and row['result'] == 'ok' for row in rows), 'No verified cache hit')
 
     record(event='native_before')
-    read_native(call, client)
+    read_native(call, client, record)
     phases = ['install', 'update']
     if cache:
         phases.append('reinstall')
@@ -164,7 +164,7 @@ def exercise(client, language, home, record, redownload, cache):
     agent('restore', remove)
     check(not app.exists() and snapshot() == original, 'Uninstall did not restore the original settings')
     record(event='native_after')
-    read_native(call, client)
+    read_native(call, client, record)
     print(client, 'restored', flush=True)
 
 

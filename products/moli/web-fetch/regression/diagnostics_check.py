@@ -3,6 +3,49 @@ import json
 import unittest
 
 from diagnostics import require_steps, summarize
+from lifecycle import read_native
+
+
+class NativeRead(unittest.TestCase):
+    def expect(self, client, events, outcome):
+        rows = []
+        stream = '\n'.join(map(json.dumps, events))
+        def check():
+            read_native(lambda *args: stream, client, lambda **row: rows.append(row))
+
+        if outcome == 'ok':
+            check()
+        else:
+            with self.assertRaisesRegex(AssertionError, outcome):
+                check()
+        self.assertEqual(rows[-1]['result'], outcome)
+        self.assertNotIn('PRIVATE', str(rows))
+
+    def test_claude_answer_alone_is_not_a_native_read(self):
+        request = dict(type='tool_use', name='WebFetch', id='fetch',
+                       input={'url': 'https://quotes.toscrape.com/'})
+        result = dict(type='tool_result', tool_use_id='fetch', content='PRIVATE')
+        for calls, outcome in [
+            ([], 'no_call'),
+            ([dict(request, input={'url': 'https://example.com/PRIVATE'})], 'wrong_url'),
+            ([request, dict(result, tool_use_id='other')], 'missing_result'),
+            ([request, dict(result, is_error=True)], 'tool_error'),
+            ([request, result], 'ok'),
+        ]:
+            with self.subTest(outcome=outcome):
+                self.expect('claude', [dict(message=dict(content=calls)), dict(result='Albert Einstein')], outcome)
+
+    def test_codex_completed_open_can_omit_status(self):
+        item = dict(type='web_search', action=dict(type='open_page', url='https://quotes.toscrape.com/'))
+        answer = dict(type='agent_message', text='Albert Einstein')
+        for event, action, reply, outcome in [
+            ('item.completed', item, answer, 'ok'),
+            ('item.started', item, answer, 'no_call'),
+            ('item.completed', dict(item, status='failed'), answer, 'tool_error'),
+            ('item.completed', item, dict(answer, text='PRIVATE'), 'wrong_answer'),
+        ]:
+            with self.subTest(outcome=outcome):
+                self.expect('codex', [dict(type=event, item=action), dict(type='item.completed', item=reply)], outcome)
 
 
 class PromptEvidence(unittest.TestCase):
